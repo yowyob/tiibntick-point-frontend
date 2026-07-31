@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Package, ScanLine, Bell, MapPin } from "lucide-react";
-import type {
-  RelayPoint,
-  RelayParcelEntry,
-  RelayNotification,
+import {
+  type RelayPoint,
+  type RelayParcelEntry,
+  type RelayNotification,
+  RelayPointStatusBackend,
+  RelayPointPricingPolicy,
 } from "@/types/relayPoint";
 import { formatFcfa } from "@/lib/utils";
 import { CapacityBadge } from "@/components/relay/RelayStatusBadge";
@@ -18,6 +20,7 @@ import {
   getRelayPointParcels,
   getRelayNotifications,
 } from "@/services/relayPointService";
+import { CustomInput } from "@/components/ui/CustomInput";
 
 interface OwnerMe {
   fullName: string;
@@ -35,17 +38,65 @@ export default function RelayDashboardPage() {
   const [loadingPointData, setLoadingPointData] = useState(false);
   const [modalParcel, setModalParcel] = useState<RelayParcelEntry | null>(null);
   const [modalMode, setModalMode] = useState<HandoverMode | null>(null);
+  // Pricing policy
+  const [activeSection, setActiveSection] = useState<"dashboard" | "pricing">(
+    "dashboard",
+  );
+  const [pricing, setPricing] = useState<RelayPointPricingPolicy | null>(null);
+  // Load pricing when a point is selected
+  useEffect(() => {
+    if (selectedPointId) {
+      fetch(`/api/relay-points/${selectedPointId}/pricing`)
+        .then((res) => {
+          if (!res.ok) throw new Error("Not found");
+          return res.json();
+        })
+        .then((data) => setPricing(data.data))
+        .catch((err) => console.warn("Pricing not yet defined for this point"));
+    }
+  }, [selectedPointId]);
 
-  const selectedPoint = owner?.relayPoints.find((rp) => rp.id === selectedPointId) ?? null;
+  const handleSavePricing = async () => {
+    if (!selectedPointId || !pricing) return;
+
+    try {
+      const res = await fetch(`/api/relay-points/${selectedPointId}/pricing`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pricing),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert("Politique de prix mise à jour !");
+      }
+    } catch (e) {
+      console.error("Save error", e);
+    }
+  };
+  //
+  const [activeView, setActiveView] = useState("stock");
+
+  useEffect(() => {
+    const handleHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      setActiveView(hash || "stock");
+    };
+    window.addEventListener("hashchange", handleHash);
+    handleHash(); // Initial check
+    return () => window.removeEventListener("hashchange", handleHash);
+  }, []);
+
+  const selectedPoint =
+    owner?.relayPoints.find((rp) => rp.id === selectedPointId) ?? null;
   const relayPointId = selectedPoint?.id ?? null;
 
   const totalLoad = useMemo(
     () => owner?.relayPoints.reduce((sum, rp) => sum + rp.currentLoad, 0) ?? 0,
-    [owner]
+    [owner],
   );
   const totalCapacity = useMemo(
     () => owner?.relayPoints.reduce((sum, rp) => sum + rp.capacity, 0) ?? 0,
-    [owner]
+    [owner],
   );
 
   const loadOwner = useCallback(async () => {
@@ -143,9 +194,12 @@ export default function RelayDashboardPage() {
 
         <div>
           <p className="text-sm text-gray-500">Point relais</p>
-          <h1 className="text-3xl font-bold text-gray-900">{selectedPoint.name}</h1>
+          <h1 className="text-3xl font-bold text-gray-900">
+            {selectedPoint.name}
+          </h1>
           <p className="mt-2 text-sm text-gray-600">
-            {selectedPoint.address}, {selectedPoint.city} — {selectedPoint.region}
+            {selectedPoint.address}, {selectedPoint.city} —{" "}
+            {selectedPoint.region}
           </p>
         </div>
 
@@ -171,42 +225,76 @@ export default function RelayDashboardPage() {
             </p>
           </div>
         </div>
-
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => openModal("deposit")}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
+        {activeView === "pricing" ? (
+          <section
+            id="pricing"
+            className="animate-in fade-in slide-in-from-bottom-4 duration-500"
           >
-            <ScanLine className="h-4 w-4" />
-            Scanner dépôt
-          </button>
-          <button
-            type="button"
-            onClick={() => openModal("pickup")}
-            disabled={atHub.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
-          >
-            <Package className="h-4 w-4" />
-            Scanner retrait
-          </button>
-        </div>
-
-        <section id="stock">
-          <h2 className="mb-3 font-semibold">Inventaire colis</h2>
-          {loadingPointData ? (
-            <div className="space-y-3">
-              <div className="h-64 animate-pulse rounded-2xl bg-gray-200" />
+            <div className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm">
+              <h2 className="text-xl font-bold mb-4">
+                Paramètres de Facturation
+              </h2>
+              <div className="grid gap-6 sm:grid-cols-2">
+                <CustomInput
+                  label="Frais de garde / jour (FCFA)"
+                  value={pricing?.pricePerDay}
+                />
+                <CustomInput
+                  label="Délai gratuit (Jours)"
+                  type="number"
+                  value={pricing?.gracePeriodDays}
+                />
+                <CustomInput
+                  label="Pénalité de retard / jour (FCFA)"
+                  value={pricing?.penaltyPerDay}
+                />
+                <button
+                  className="sm:col-span-2 bg-orange-600 text-white py-3 rounded-xl font-bold"
+                  onClick={handleSavePricing}
+                >
+                  Enregistrer la politique
+                </button>
+              </div>
             </div>
-          ) : (
-            <ParcelInventoryTable
-              parcels={parcels}
-              onDeposit={(p) => openModal("deposit", p)}
-              onPickup={(p) => openModal("pickup", p)}
-            />
-          )}
-        </section>
+          </section>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => openModal("deposit")}
+                className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
+              >
+                <ScanLine className="h-4 w-4" />
+                Scanner dépôt
+              </button>
+              <button
+                type="button"
+                onClick={() => openModal("pickup")}
+                disabled={atHub.length === 0}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+              >
+                <Package className="h-4 w-4" />
+                Scanner retrait
+              </button>
+            </div>
 
+            <section id="stock">
+              <h2 className="mb-3 font-semibold">Inventaire colis</h2>
+              {loadingPointData ? (
+                <div className="space-y-3">
+                  <div className="h-64 animate-pulse rounded-2xl bg-gray-200" />
+                </div>
+              ) : (
+                <ParcelInventoryTable
+                  parcels={parcels}
+                  onDeposit={(p) => openModal("deposit", p)}
+                  onPickup={(p) => openModal("pickup", p)}
+                />
+              )}
+            </section>
+          </>
+        )}
         <section id="history">
           <h2 className="mb-3 flex items-center gap-2 font-semibold">
             <Bell className="h-4 w-4" />
@@ -254,10 +342,18 @@ export default function RelayDashboardPage() {
       <div className="rounded-3xl border border-gray-200 bg-white p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm uppercase tracking-[0.3em] text-orange-600">Espace propriétaire</p>
-            <h1 className="text-3xl font-bold text-gray-900">{owner.fullName}</h1>
-            <p className="mt-2 text-sm text-gray-600">Téléphone : {owner.phone}</p>
-            <p className="mt-1 text-sm text-gray-500">{owner.relayPoints.length} point(s) relais associés</p>
+            <p className="text-sm uppercase tracking-[0.3em] text-orange-600">
+              Espace propriétaire
+            </p>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {owner.fullName}
+            </h1>
+            <p className="mt-2 text-sm text-gray-600">
+              Téléphone : {owner.phone}
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              {owner.relayPoints.length} point(s) relais associés
+            </p>
           </div>
           <Link
             href="/relay-points/postuler?skipManager=1&returnTo=/rp-manager"
@@ -276,19 +372,31 @@ export default function RelayDashboardPage() {
         </div>
         <div className="rounded-2xl border border-gray-200 bg-white p-4">
           <p className="text-xs text-gray-500">Capacité totale</p>
-          <p className="text-2xl font-bold">{totalLoad}/{totalCapacity}</p>
+          <p className="text-2xl font-bold">
+            {totalLoad}/{totalCapacity}
+          </p>
         </div>
         <div className="rounded-2xl border border-gray-200 bg-white p-4">
           <p className="text-xs text-gray-500">Points relais actifs</p>
-          <p className="text-2xl font-bold">{owner.relayPoints.filter((rp) => rp.status === "active").length}</p>
+          <p className="text-2xl font-bold">
+            {
+              owner.relayPoints.filter(
+                (rp) => rp.status === RelayPointStatusBackend.APPROVED,
+              ).length
+            }
+          </p>
         </div>
       </div>
 
       <section>
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">Vos points relais</h2>
-            <p className="text-sm text-gray-500">Cliquez sur un point relais pour consulter son tableau de bord.</p>
+            <h2 className="text-xl font-semibold text-gray-900">
+              Vos points relais
+            </h2>
+            <p className="text-sm text-gray-500">
+              Cliquez sur un point relais pour consulter son tableau de bord.
+            </p>
           </div>
         </div>
 
@@ -307,15 +415,27 @@ export default function RelayDashboardPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">{point.name}</h3>
-                    <p className="mt-1 text-sm text-gray-500">{point.address}, {point.city}</p>
+                    <h3 className="text-lg font-semibold text-gray-900">
+                      {point.name}
+                    </h3>
+                    <p className="mt-1 text-sm text-gray-500">
+                      {point.address}, {point.city}
+                    </p>
                   </div>
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">{point.status === "active" ? "Actif" : point.status === "suspended" ? "Suspendu" : "En attente"}</span>
+                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">
+                    {point.status === RelayPointStatusBackend.APPROVED
+                      ? "Actif"
+                      : point.status === RelayPointStatusBackend.SUSPENDED
+                        ? "Suspendu"
+                        : "En attente"}
+                  </span>
                 </div>
                 <div className="mt-4 grid gap-3 text-sm text-gray-600">
                   <div className="flex justify-between">
                     <span>Capacité</span>
-                    <span>{point.currentLoad}/{point.capacity}</span>
+                    <span>
+                      {point.currentLoad}/{point.capacity}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Frais</span>
