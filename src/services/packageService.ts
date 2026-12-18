@@ -1,4 +1,5 @@
 import apiClient from '@/lib/axios';
+import { freshAccessToken } from '@/lib/sessionRefresh';
 
 const API_URL = '/api/announcements';
 
@@ -72,6 +73,8 @@ export default packageService;
 
 // Add this at the bottom of src/services/packageService.ts
 
+// Kept only so files mid-migration away from the mock's {success,data} envelope
+// still type-check; the real BFF never returns this shape. Do not use in new code.
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
@@ -85,19 +88,48 @@ export class ApiError extends Error {
   }
 }
 
+/** En-tête d'autorisation de la session ; le jeton d'une session SSO est renouvelé avant d'expirer. */
+async function authHeader(): Promise<Record<string, string>> {
+  const token = await freshAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/**
+ * Calls this app's own Next.js route handlers (src/app/api/**) — the BFF.
+ * `path` is always relative (e.g. "/api/relay-points"); the BFF route is the
+ * only thing allowed to talk to the Core Backend (tnt-go-freelancer-point-back-core).
+ * Attaches the user's JWT so the route handler can forward it.
+ */
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...options.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(await authHeader()),
+      ...options.headers,
+    },
   });
-  const body = (await res.json().catch(() => ({}))) as ApiResponse<T> & T;
-  if (!res.ok) throw new ApiError(res.status, body.error ?? res.statusText);
-  return body;
+  if (res.status === 204) return undefined as T;
+  const body = await res.json().catch(() => undefined);
+  if (!res.ok) {
+    const message = body?.message ?? body?.detail ?? res.statusText;
+    throw new ApiError(res.status, message);
+  }
+  return body as T;
 }
 
-export function unwrapData<T>(response: ApiResponse<T>): T {
-  if (!response.success || response.data === undefined) {
-    throw new ApiError(500, response.error ?? "Réponse invalide");
+/**
+ * @deprecated the real BFF doesn't wrap responses in {success,data} — call
+ * apiFetch<T> directly and use the result as-is. Kept only for call sites
+ * not yet migrated off the mock envelope.
+ */
+export function unwrapData<T>(response: ApiResponse<T> | T): T {
+  if (response && typeof response === "object" && "success" in response) {
+    const wrapped = response as ApiResponse<T>;
+    if (!wrapped.success || wrapped.data === undefined) {
+      throw new ApiError(500, wrapped.error ?? "Réponse invalide");
+    }
+    return wrapped.data;
   }
-  return response.data;
+  return response as T;
 }

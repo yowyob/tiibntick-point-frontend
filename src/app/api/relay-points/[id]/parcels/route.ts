@@ -2,11 +2,42 @@ import { NextResponse } from "next/server";
 import { verifyRelayToken } from "@/lib/jwt";
 import {
   getRelayPointById,
-  getParcelsByRelayPoint,
   getNotificationsForRelay,
   findRelayPointManager,
 } from "@/lib/relayData";
 import { cookies } from "next/headers";
+import { coreFetch } from "@/lib/bff/coreBackend";
+import type { RelayParcelEntry, ParcelHubStatus } from "@/types/relayPoint";
+
+// Real backend: RelayDepositController (coreBackend/tnt-go-freelancer-point-back-core).
+// NB: RelayDeposit is marked @Deprecated server-side ("temporary GOFP product mirror
+// — prefer HubPackageEntry + delivery lifecycle"), and its shape is narrower than the
+// mock RelayParcelEntry: no human-readable tracking number (only a packetId UUID, used
+// here as a stand-in) and only 2 statuses (DELIVERED/RETRIEVED) instead of 4. Masked
+// recipient name/phone aren't available from this endpoint at all — left blank rather
+// than fabricated. See RemindContexte.md "Cartographie complète GOFP".
+interface RelayDepositDTO {
+  id: string;
+  packetId: string;
+  clientId: string;
+  relayPointId: string;
+  status: "DELIVERED" | "RETRIEVED";
+  createdAt: string;
+  retrievedAt?: string;
+}
+
+function toParcelEntry(deposit: RelayDepositDTO): RelayParcelEntry {
+  const status: ParcelHubStatus = deposit.status === "RETRIEVED" ? "PICKED_UP_FROM_HUB" : "AT_HUB";
+  return {
+    trackingNumber: deposit.packetId,
+    relayPointId: deposit.relayPointId,
+    status,
+    depositedAt: deposit.createdAt,
+    pickedUpAt: deposit.retrievedAt,
+    maskedRecipientName: "",
+    maskedRecipientPhone: "",
+  };
+}
 
 async function getOwnerRelayId(
   relayPointId: string
@@ -43,6 +74,13 @@ export async function GET(
     );
   }
 
-  const parcels = getParcelsByRelayPoint(params.id);
-  return NextResponse.json({ success: true, data: parcels });
+  try {
+    const deposits = await coreFetch<RelayDepositDTO[]>(
+      `/api/relay-deposits/relay-point/${params.id}`,
+    );
+    return NextResponse.json({ success: true, data: deposits.map(toParcelEntry) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erreur interne";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
 }

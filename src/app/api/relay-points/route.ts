@@ -1,13 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  searchRelayPoints,
   createRelayPoint,
   findRelayPointManager,
   createRelayPointManager,
   getRelayPointManagerById,
 } from "@/lib/relayData";
 import { relayPointSchema } from "@/lib/schemas";
+import { forwardedAuth, coreErrorResponse } from "@/lib/bff/coreBackend";
+import { fetchRelayPointsWithAddress, haversineKm } from "@/lib/bff/relayPoints";
 
+// GET /api/relay-points — BFF: proxies to the Core Backend
+// (tnt-go-freelancer-point-back-core, GofpRelayPointProfileController +
+// AddressController). There is no geo radius search endpoint on the real
+// backend: this handler fetches every active/approved relay point, resolves
+// each one's physical address for lat/lng, then filters/sorts by distance
+// here. N+1 on addresses, no server-side pagination — fine for a small relay
+// network, revisit if it grows (see RemindContexte.md).
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const latitude = parseFloat(searchParams.get("latitude") ?? "");
@@ -23,16 +31,26 @@ export async function GET(request: NextRequest) {
   const radiusKm = parseFloat(searchParams.get("radiusKm") ?? "5");
   const onlyAvailable = searchParams.get("onlyAvailable") === "true";
 
-  const results = searchRelayPoints({
-    latitude,
-    longitude,
-    radiusKm,
-    onlyAvailable,
-  });
+  try {
+    const points = await fetchRelayPointsWithAddress(forwardedAuth(request));
+    const results = points
+      .map((p) => ({
+        ...p,
+        distanceKm: haversineKm(latitude, longitude, p.latitude, p.longitude),
+      }))
+      .filter((p) => p.distanceKm <= radiusKm)
+      .filter((p) => !onlyAvailable || p.capacity === 0 || p.currentLoad < p.capacity)
+      .sort((a, b) => a.distanceKm - b.distanceKm);
 
-  return NextResponse.json({ success: true, data: results });
+    return NextResponse.json({ success: true, data: results });
+  } catch (error) {
+    return coreErrorResponse(error);
+  }
 }
 
+// POST /api/relay-points — TODO(core-connection, product decision needed):
+// no real "partner application" workflow endpoint exists yet on the Core
+// Backend (see RemindContexte.md). Left on the mock so nothing breaks.
 export async function POST(request: NextRequest) {
   const adminToken = request.cookies.get("auth_token")?.value;
   if (!adminToken) {
@@ -129,7 +147,7 @@ export async function POST(request: NextRequest) {
       manager = createRelayPointManager({
       ...managerPayload,
       nationalId: "ADMIN-CREATED",
-      nui: "ADMIN-CREATED",  
+      nui: "ADMIN-CREATED",
       });
     }
   }

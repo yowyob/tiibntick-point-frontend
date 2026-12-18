@@ -101,11 +101,13 @@ import { useRouter } from 'next/navigation'
 import { checkEmail, createClient, checkNationalId } from '../../services/clientService'
 import { useAuth } from '@/context/AuthContext'
 import apiClient from '@/lib/axios'
+import SsoLoginCard from '@/components/auth/SsoLoginCard'
+import { useSsoEnabled } from '@/lib/ssoClient'
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6
 type Role = 'client' | 'livreur' | null
 
-export default function RegisterPage() {
+function LegacyRegisterPage() {
   const { user } = useAuth()
   const router = useRouter()
   const [step, setStep] = useState<Step>(1)
@@ -1564,4 +1566,15 @@ export default function RegisterPage() {
       </footer>
     </div>
   )
+}
+
+/**
+ * Création de compte. Avec Yowyob One ID configuré, le compte se crée sur le portail (un seul compte pour tous les espaces
+ * TiiBnTick) ; l'ancien assistant n'est gardé que tant que le SSO n'est pas configuré.
+ */
+export default function RegisterPage() {
+  const sso = useSsoEnabled()
+  if (sso === null) return <div className="min-h-screen bg-[#f5f0e6]" aria-busy="true" />
+  if (sso) return <SsoLoginCard mode="create" />
+  return <LegacyRegisterPage />
 }

@@ -1,68 +1,52 @@
 // ----- ./src/app/api/auth/login/route.ts -----
+// BFF route: the real login flow against the Kernel auth gateway
+// (tnt-platform-gateway-core, /api/v1/auth/**), NOT a simple pass-through to
+// GOFP's own POST /api/auth/login (which doesn't handle the multi-tenant/MFA
+// flow the real Kernel requires — see RemindContexte.md "Découverte critique").
+//
+// Flow: discover-contexts (principal+password) -> select-context. If the
+// account has no MFA, select-context already returns the final tokens. If it
+// does, this route returns { mfaRequired: true, mfaToken, channel } so the
+// frontend can prompt for the emailed code and call
+// /api/auth/login/mfa/confirm next.
+//
+// TODO (produit, non résolu) : discover-contexts peut renvoyer plusieurs
+// contexts (comptes multi-tenant/multi-organisation) — on prend le premier
+// pour l'instant, aucun compte de test n'en a eu plus d'un à ce jour.
 import { NextRequest, NextResponse } from "next/server";
-import { getMutableDB } from "@/mocks/db";
+import { kernelAuthFetch, coreErrorResponse } from "@/lib/bff/coreBackend";
+import { buildAuthResponse, type KernelLoginResult } from "@/lib/bff/kernelAuth";
+
+interface DiscoverContextsResult {
+  selectionToken: string;
+  contexts: Array<{ contextId: string; tenantId: string; userId: string; actorId: string }>;
+}
 
 export async function POST(req: NextRequest) {
   try {
     const { email, password } = await req.json();
-    const db = getMutableDB();
 
-    // 1. Search for user in mock database
-    const user = db.users.find(
-      (u) => u.email && u.email.toLowerCase() === email.toLowerCase(),
+    const discovered = await kernelAuthFetch<DiscoverContextsResult>(
+      "/api/v1/auth/discover-contexts",
+      { principal: email, password },
     );
-
-    if (!user) {
-      // Create a fallback user if they didn't register first to facilitate testing
-      const isLivreur =
-        email.toLowerCase().includes("livreur") ||
-        email.toLowerCase().includes("deliver");
-      const isAdmin = email.toLowerCase().includes("admin");
-      const detectedType = isAdmin ? "ADMIN" : isLivreur ? "LIVREUR" : "CLIENT";
-
-      const fallbackUser = {
-        id: `usr-${Date.now()}`,
-        clientId:
-          detectedType === "CLIENT" ? `client-${Date.now()}` : undefined,
-        deliveryPersonId:
-          detectedType === "LIVREUR" ? `livreur-${Date.now()}` : undefined,
-        email: email,
-        password: password || "password123",
-        firstName: email.split("@")[0],
-        lastName: "Demo",
-        phone: "699000000",
-        userType: detectedType,
-      };
-
-      // Persist user in db so subsequent API calls find them
-      db.users.push(fallbackUser);
-
-      return NextResponse.json(
-        {
-          ...fallbackUser,
-          token: "mock-jwt-token-fallback",
-        },
-        { status: 200 },
-      );
+    const context = discovered.contexts[0];
+    if (!context) {
+      return NextResponse.json({ message: "Aucun contexte disponible pour ce compte" }, { status: 401 });
     }
 
-    // 2. Return found user matching credentials
-    return NextResponse.json(
-      {
-        ...user,
-        clientId:
-          user.clientId || (user.userType === "CLIENT" ? user.id : undefined),
-        deliveryPersonId:
-          user.deliveryPersonId ||
-          (user.userType === "LIVREUR" ? user.id : undefined),
-        token: "mock-jwt-token",
-      },
-      { status: 200 },
+    const selected = await kernelAuthFetch<KernelLoginResult | { nextStep: "CONFIRM_MFA"; mfaToken: string; channel: string }>(
+      "/api/v1/auth/select-context",
+      { selectionToken: discovered.selectionToken, contextId: context.contextId },
     );
+
+    if ("nextStep" in selected && selected.nextStep === "CONFIRM_MFA") {
+      return NextResponse.json({ mfaRequired: true, mfaToken: selected.mfaToken, channel: selected.channel });
+    }
+
+    const authResponse = await buildAuthResponse(selected as KernelLoginResult);
+    return NextResponse.json({ mfaRequired: false, ...authResponse });
   } catch (error) {
-    return NextResponse.json(
-      { message: "Erreur lors de la tentative de connexion." },
-      { status: 500 },
-    );
+    return coreErrorResponse(error);
   }
 }

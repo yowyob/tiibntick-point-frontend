@@ -8,6 +8,7 @@ import { ParcelStatusBadge } from "@/components/relay/RelayStatusBadge";
 import { formatDate } from "@/lib/utils";
 import { getHandoverHistory } from "@/services/handoverService";
 import { getRelayPointParcels } from "@/services/relayPointService";
+import { fetchRelayMe } from "@/lib/relayMe";
 
 interface PageProps {
   params: { trackingNumber: string };
@@ -21,8 +22,7 @@ export default function ParcelDetailPage({ params }: PageProps) {
   useEffect(() => {
     async function load() {
       try {
-        const meRes = await fetch("/api/relay-auth/me");
-        const meData = await meRes.json();
+        const meData = await fetchRelayMe();
         if (!meData.success) return;
 
         const rpId = meData.data.managedRelayPointIds[0];

@@ -12,6 +12,9 @@ import {
   DollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
+import { fetchRelayMe } from "@/lib/relayMe";
+import { AppLauncher } from "@/components/shell/AppLauncher";
 
 const navItems = [
   { href: "/rp-manager", label: "Mon point relais", icon: MapPin },
@@ -37,6 +40,7 @@ export default function RelayDashboardLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { user, logout } = useAuth();
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
@@ -48,18 +52,13 @@ export default function RelayDashboardLayout({
 
     let mounted = true;
     (async () => {
-      try {
-        const res = await fetch("/api/relay-auth/me");
-        const data = await res.json();
-        if (!mounted) return;
-        if (!data?.success) {
-          router.push("/rp-manager/login");
-        } else {
-          setChecking(false);
-        }
-      } catch (err) {
-        if (!mounted) return;
+      // Ancien cookie de connexion, ou session Yowyob (jeton ajouté et renouvelé par l'intercepteur axios).
+      const data = await fetchRelayMe();
+      if (!mounted) return;
+      if (!data.success) {
         router.push("/rp-manager/login");
+      } else {
+        setChecking(false);
       }
     })();
     return () => {
@@ -69,6 +68,11 @@ export default function RelayDashboardLayout({
 
   async function handleLogout() {
     await fetch("/api/relay-auth/login", { method: "DELETE" });
+    // Session Yowyob : révocation au Kernel puis fermeture de la session One ID (redirige elle-même).
+    if (user?.via === "sso") {
+      logout();
+      return;
+    }
     router.push("/rp-manager/login");
     router.refresh();
   }
@@ -89,6 +93,9 @@ export default function RelayDashboardLayout({
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-gray-100">
+      <div className="mx-auto flex max-w-7xl justify-end px-4 pt-3 md:px-6">
+        <AppLauncher />
+      </div>
       <div className="mx-auto flex max-w-7xl">
         <aside className="hidden w-56 shrink-0 border-r border-gray-200 bg-white p-4 md:block">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-gray-400">

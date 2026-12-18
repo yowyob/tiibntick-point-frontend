@@ -21,6 +21,7 @@ import {
   getRelayNotifications,
 } from "@/services/relayPointService";
 import { CustomInput } from "@/components/ui/CustomInput";
+import { fetchRelayMe } from "@/lib/relayMe";
 
 interface OwnerMe {
   fullName: string;
@@ -102,8 +103,7 @@ export default function RelayDashboardPage() {
   const loadOwner = useCallback(async () => {
     setLoadingOwner(true);
     try {
-      const meRes = await fetch("/api/relay-auth/me");
-      const meData = await meRes.json();
+      const meData = await fetchRelayMe();
       if (!meData.success) return;
 
       setOwner(meData.data);

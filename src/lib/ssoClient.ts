@@ -1,0 +1,55 @@
+"use client";
+import { useEffect, useState } from "react";
+
+/** Boutons « Connexion » / « Créer un compte » : de simples liens vers la route serveur qui redirige vers Yowyob One ID. */
+export function ssoStartUrl(opts: { prompt?: "login" | "create"; next?: string } = {}): string {
+  const q = new URLSearchParams();
+  if (opts.prompt) q.set("prompt", opts.prompt);
+  if (opts.next) q.set("next", opts.next);
+  const s = q.toString();
+  return `/api/auth/sso/start${s ? `?${s}` : ""}`;
+}
+
+/** true = connexion unifiée configurée (le formulaire de mot de passe est alors fermé), false = ancien formulaire, null = inconnu. */
+export function useSsoEnabled(): boolean | null {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/auth/sso/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((d) => alive && setEnabled(d?.enabled === true))
+      .catch(() => alive && setEnabled(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return enabled;
+}
+
+/** Message de l'erreur renvoyée par le serveur (code SSO) ou par le portail. */
+export function ssoErrorMessage(code: string | null | undefined): string {
+  switch (code) {
+    case "login_expired":
+    case "invalid_state":
+      return "La connexion a expiré ou a été interrompue. Recommencez.";
+    case "invalid_grant":
+      return "Ce code de connexion a déjà été utilisé ou a expiré. Recommencez.";
+    case "access_denied":
+      return "La connexion a été refusée sur Yowyob One ID.";
+    case "sso-indisponible":
+    case "sso_indisponible":
+      return "La connexion Yowyob n'est pas disponible pour le moment.";
+    case "invalid_client":
+    case "invalid_request":
+      return "Cette application n'est pas correctement déclarée auprès de Yowyob. Contactez son éditeur.";
+    default:
+      return "La connexion n'a pas pu aboutir. Réessayez dans un instant.";
+  }
+}
+
+/** Où envoyer une session fraîchement ouverte : l'espace qui correspond à son type de compte. */
+export function homePathForUser(userType: string | undefined): string {
+  if (userType === "ADMIN") return "/admin";
+  if (userType === "LIVREUR") return "/livreur";
+  return "/client";
+}

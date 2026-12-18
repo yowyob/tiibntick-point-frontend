@@ -6,6 +6,8 @@ import { Package } from "lucide-react";
 import { CustomInput } from "@/components/ui/CustomInput";
 import { relayOwnerLogin } from "@/services/handoverService";
 import { useToast } from "@/components/ui/toast";
+import SsoLoginCard from "@/components/auth/SsoLoginCard";
+import { useSsoEnabled } from "@/lib/ssoClient";
 
 export default function RelayAuthLoginForm() {
   const router = useRouter();
@@ -14,6 +16,7 @@ export default function RelayAuthLoginForm() {
   const [phone, setPhone] = useState("+237699999999");
   const [password, setPassword] = useState("123456");
   const [loading, setLoading] = useState(false);
+  const sso = useSsoEnabled();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,6 +35,13 @@ export default function RelayAuthLoginForm() {
     } finally {
       setLoading(false);
     }
+  }
+
+  // Connexion unifiée Yowyob configurée : le formulaire démo (téléphone + mot de passe) est fermé.
+  if (sso === null) return <div className="flex min-h-[70vh] items-center justify-center text-gray-400">Chargement...</div>;
+  if (sso) {
+    const redirect = searchParams.get("redirect");
+    return <SsoLoginCard next={redirect && redirect.startsWith("/rp-manager") ? redirect : "/rp-manager"} title="Espace propriétaire" subtitle="Point relais TiiBnTick" />;
   }
 
   return (

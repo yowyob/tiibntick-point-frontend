@@ -1,5 +1,4 @@
 "use client";
-import { routeModule } from "next/dist/build/templates/app-page";
 import React, {
   createContext,
   useContext,
@@ -28,7 +27,19 @@ export interface User {
   street?: string;
   city?: string;
   commercialName?: string;
+  /** Session ouverte par Yowyob One ID (SSO) : elle se renouvelle et se révoque auprès du Kernel. */
+  via?: "sso";
+  refreshToken?: string;
+  expiresInSeconds?: number;
+  tenantId?: string;
+  organizationId?: string;
+  /** Agence de la session choisie sur Yowyob (absente : toute l'organisation). */
+  agencyId?: string;
 }
+
+export const USER_STORAGE_KEY = "tiibntick_user";
+/** Émis quand le jeton est renouvelé hors de React (intercepteur axios) : le contexte relit alors le stockage. */
+export const SESSION_UPDATED_EVENT = "tnt:session-updated";
 
 interface AuthContextType {
   user: User | null;
@@ -52,11 +63,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = () => {
+    const ending = user;
     setUser(null);
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("tiibntick_user");
     }
-    window.location.href = "/";
+    if (ending?.via !== "sso") {
+      window.location.href = "/";
+      return;
+    }
+    // Session SSO : révocation au Kernel puis fermeture de la session Yowyob One ID (sans cela, « Connexion »
+    // reconnecterait la personne en silence). Meilleur effort : la sortie locale a déjà eu lieu.
+    fetch("/api/auth/sso/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ending.token}` },
+      body: JSON.stringify({ refreshToken: ending.refreshToken }),
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((data) => {
+        window.location.href = typeof data?.redirect === "string" ? data.redirect : "/";
+      });
   };
 
   const refreshUser = async () => {
@@ -76,6 +104,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   React.useEffect(() => {
     refreshUser();
+    // Jeton renouvelé par l'intercepteur axios, ou session changée dans un autre onglet.
+    const reread = () => void refreshUser();
+    window.addEventListener(SESSION_UPDATED_EVENT, reread);
+    window.addEventListener("storage", reread);
+    return () => {
+      window.removeEventListener(SESSION_UPDATED_EVENT, reread);
+      window.removeEventListener("storage", reread);
+    };
   }, []);
 
   return (

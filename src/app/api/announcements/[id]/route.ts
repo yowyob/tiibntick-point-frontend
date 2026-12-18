@@ -1,71 +1,54 @@
 // ----- ./src/app/api/announcements/[id]/route.ts -----
+// BFF route: proxies to the Core Backend's /api/announcements/{id}
+// (tnt-go-freelancer-point-back-core, AnnouncementController).
 import { NextRequest, NextResponse } from "next/server";
-import { deliveryStore } from "@/lib/stores/deliveryStore";
+import { coreFetch, forwardedAuth, coreErrorResponse } from "@/lib/bff/coreBackend";
+import { flattenAnnouncement } from "@/lib/addressMapping";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } },
 ) {
-  // Catch undefined lookups from connection pings gracefully
-  if (!params.id || params.id === "undefined") {
-    return NextResponse.json({ success: true, data: null });
+  try {
+    const data = await coreFetch<any>(`/api/announcements/${params.id}`, {
+      authorization: forwardedAuth(req),
+    });
+    return NextResponse.json(flattenAnnouncement(data));
+  } catch (error) {
+    return coreErrorResponse(error);
   }
-
-  const delivery = deliveryStore.findById(params.id);
-  if (!delivery) {
-    return NextResponse.json(
-      { success: false, error: "Not found" },
-      { status: 404 },
-    );
-  }
-
-  const parcelAny = delivery.contains as any;
-  const recipientAny = delivery.recipient as any;
-
-  const dto = {
-    id: delivery.id,
-    title: parcelAny?.designation || parcelAny?.description || "Colis",
-    description: parcelAny?.description || "",
-    status: delivery.status,
-    amount: delivery.contains?.weight
-      ? parseFloat(delivery.contains.weight as any) * 300 + 1500
-      : 1500,
-    pickupAddress: delivery.sender?.locatedAt,
-    deliveryAddress: delivery.recipient?.locatedAt,
-    recipientFirstName: delivery.recipient?.name?.split(" ")[0] || "",
-    recipientLastName:
-      delivery.recipient?.name?.split(" ").slice(1).join(" ") || "",
-    recipientPhone: delivery.recipient?.phone,
-    recipientEmail: recipientAny?.email || "",
-  };
-
-  return NextResponse.json({ success: true, data: dto });
 }
 
+// Pass-through: `payload` must match AnnouncementRequestDTO's field names
+// (title, recipientFirstName, ...) — built client-side today.
 export async function PUT(
   req: NextRequest,
   { params }: { params: { id: string } },
 ) {
   try {
-    if (!params.id || params.id === "undefined") {
-      return NextResponse.json({ success: true, data: null });
-    }
     const body = await req.json();
-    const updates: any = {};
-    if (body.status) updates.status = body.status;
+    const data = await coreFetch(`/api/announcements/${params.id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+      authorization: forwardedAuth(req),
+    });
+    return NextResponse.json(data);
+  } catch (error) {
+    return coreErrorResponse(error);
+  }
+}
 
-    const updated = deliveryStore.update(params.id, updates);
-    if (!updated) {
-      return NextResponse.json(
-        { success: false, error: "Not found" },
-        { status: 404 },
-      );
-    }
-    return NextResponse.json({ success: true, data: updated });
-  } catch (e) {
-    return NextResponse.json(
-      { success: false, error: "Update failed" },
-      { status: 400 },
-    );
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: { id: string } },
+) {
+  try {
+    await coreFetch(`/api/announcements/${params.id}`, {
+      method: "DELETE",
+      authorization: forwardedAuth(req),
+    });
+    return new NextResponse(null, { status: 204 });
+  } catch (error) {
+    return coreErrorResponse(error);
   }
 }

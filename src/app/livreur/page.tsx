@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { withAuth } from "@/components/hoc/withAuth";
 import { useAuth } from "@/context/AuthContext";
+import { AppLauncher } from '@/components/shell/AppLauncher'
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { getRoute } from "@/services/routing";
@@ -275,6 +276,7 @@ function LivreurDashboard() {
               </div>
             </div>
           </div>
+          <AppLauncher />
           <Button variant="ghost" onClick={logout} className="text-red-600">
             <LogOut className="w-5 h-5" />
           </Button>

@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
+import { AppLauncher } from '@/components/shell/AppLauncher'
 const MapLeaflet = dynamic(() => import('@/components/MapLeaflet'), {
   ssr: false,
   loading: () => <div className="w-full h-64 bg-gray-100 animate-pulse rounded-xl" />
@@ -369,6 +370,7 @@ const handleAssignDeliveryPerson = async (requestId: string) => {
               <Button variant="ghost" className="text-gray-400 cursor-not-allowed opacity-50 font-medium" disabled>
                 Comment ça marche
               </Button>
+              <AppLauncher />
               <Button variant="ghost" size="icon" onClick={logout} className="text-red-500 hover:text-red-600 hover:bg-red-50">
                 <LogOut className="w-5 h-5" />
               </Button>
