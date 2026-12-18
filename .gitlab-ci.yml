@@ -1,0 +1,12 @@
+include:
+  - project: 'stsafack/yowyob-deploy-agent'
+    ref: main
+    file: '/ci/modele-service.yml'
+
+variables:
+  SERVICE: tnt-point-front
+  DOSSIER_DEV: /home/gi/tnt-point-front
+  CONTENEUR: tnt-point-front
+  SERVICE_COMPOSE: tnt-point-front
+  COMPOSE: docker-compose.prod.yml
+  SONDE_DEV: https://tiipoint-dev.yowyob.com/
