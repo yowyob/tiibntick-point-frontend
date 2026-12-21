@@ -1,146 +1,105 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
+import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  LayoutDashboard,
-  Package,
-  History,
-  LogOut,
-  MapPin,
-  DollarSign,
-} from "lucide-react";
+import { Clock, Hourglass, Inbox, LogOut, MapPin, Package, Repeat, DollarSign, Search, Send, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { fetchRelayMe } from "@/lib/relayMe";
+import { useT } from "@/context/I18nContext";
 import { AppLauncher } from "@/components/shell/AppLauncher";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Brand } from "@/components/ui/brand";
+import { SkeletonPage } from "@/components/ui/states";
 
 const navItems = [
-  { href: "/rp-manager", label: "Mon point relais", icon: MapPin },
-  {
-    href: "/rp-manager",
-    label: "Colis en stock",
-    icon: Package,
-    hash: "stock",
-  },
-  {
-    href: "/rp-manager",
-    label: "Politique de prix",
-    icon: DollarSign,
-    hash: "pricing",
-  }, // <--- ADD THIS
-  { href: "/rp-manager", label: "Historique", icon: History, hash: "history" },
-];
+  { view: null, labelKey: "manager.nav.my_points", icon: MapPin },
+  { view: "stock", labelKey: "manager.nav.stock", icon: Package },
+  { view: "unretrieved", labelKey: "manager.nav.unretrieved", icon: Hourglass },
+  { view: "expected", labelKey: "manager.nav.expected", icon: Inbox },
+  { view: "shipments", labelKey: "manager.nav.shipments", icon: Send },
+  { view: "fleet", labelKey: "manager.nav.fleet", icon: Truck },
+  { view: "hours", labelKey: "manager.nav.hours", icon: Clock },
+  { view: "pricing", labelKey: "manager.nav.pricing", icon: DollarSign },
+] as const;
 
-export default function RelayDashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RelayDashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
-  const [checking, setChecking] = useState(true);
+  const t = useT();
+  const { user, loading, logout, switchAccount } = useAuth();
+  const [hash, setHash] = React.useState("");
 
   useEffect(() => {
-    // Skip auth check on login page
-    if (pathname.includes("/login")) {
-      setChecking(false);
-      return;
-    }
+    const read = () => setHash(window.location.hash.replace("#", ""));
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
 
-    let mounted = true;
-    (async () => {
-      // Ancien cookie de connexion, ou session Yowyob (jeton ajouté et renouvelé par l'intercepteur axios).
-      const data = await fetchRelayMe();
-      if (!mounted) return;
-      if (!data.success) {
-        router.push("/rp-manager/login");
-      } else {
-        setChecking(false);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [router, pathname]);
+  // L'espace n'existe que connecté (Yowyob One ID) : sans session, retour à l'écran de connexion.
+  useEffect(() => {
+    if (!loading && !user) router.replace("/login?next=/rp-manager");
+  }, [loading, user, router]);
 
-  async function handleLogout() {
-    await fetch("/api/relay-auth/login", { method: "DELETE" });
-    // Session Yowyob : révocation au Kernel puis fermeture de la session One ID (redirige elle-même).
-    if (user?.via === "sso") {
-      logout();
-      return;
-    }
-    router.push("/rp-manager/login");
-    router.refresh();
-  }
+  if (loading || !user) return <SkeletonPage />;
 
-  if (checking) {
-    return (
-      <div className="flex min-h-[70vh] items-center justify-center text-gray-400">
-        Chargement...
-      </div>
-    );
-  }
-
-  const isLoginPage = pathname.includes("/login");
-
-  if (isLoginPage) {
-    return <>{children}</>;
-  }
+  const activeKey = (view: string | null) => (view ? hash === view : hash === "");
+  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-gray-100">
-      <div className="mx-auto flex max-w-7xl justify-end px-4 pt-3 md:px-6">
-        <AppLauncher />
-      </div>
-      <div className="mx-auto flex max-w-7xl">
-        <aside className="hidden w-56 shrink-0 border-r border-gray-200 bg-white p-4 md:block">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-gray-400">
-            Gestionnaire
-          </p>
-          <nav className="space-y-1">
-            {navItems.map((item) => (
-              <Link
-                key={item.label}
-                href={item.hash ? `${item.href}#${item.hash}` : item.href}
-                className={cn(
-                  "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-gray-600 hover:bg-orange-50 hover:text-orange-700",
-                  pathname === item.href && "bg-orange-50 text-orange-700"
-                )}
-              >
-                <item.icon className="h-4 w-4" />
-                {item.label}
-              </Link>
-            ))}
+    <div className="min-h-screen bg-paper md:grid md:grid-cols-[248px_1fr]">
+      <aside className="hidden border-r border-line bg-panel md:flex md:flex-col">
+        <div className="sticky top-0 flex h-screen flex-col p-4">
+          <Link href="/" className="px-2 py-2" aria-label={t("landing.nav.home")}><Brand tag={t("brand.tag")} /></Link>
+          <p className="mb-2 mt-6 px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-faint">{t("manager.title")}</p>
+          <nav className="space-y-0.5" aria-label={t("manager.title")}>
+            {navItems.map((item) => {
+              const active = pathname === "/rp-manager" && activeKey(item.view);
+              return (
+                <Link key={item.labelKey} href={item.view ? `/rp-manager#${item.view}` : "/rp-manager"} onClick={() => !item.view && setHash("")} aria-current={active ? "page" : undefined}
+                  className={cn("relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors", active ? "text-ink" : "text-mute hover:bg-sunken hover:text-ink")}>
+                  {active && <motion.span layoutId="rail" className="absolute inset-0 rounded-lg bg-accent-soft/70" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                  {active && <motion.span layoutId="rail-bar" className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent" />}
+                  <item.icon className="relative h-4 w-4" aria-hidden />
+                  <span className="relative">{t(item.labelKey)}</span>
+                </Link>
+              );
+            })}
+            <Link href="/relay-points" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium text-mute transition-colors hover:bg-sunken hover:text-ink"><Search className="h-4 w-4" aria-hidden />{t("landing.nav.find")}</Link>
           </nav>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-3xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            <LogOut className="h-4 w-4" />
-            Se déconnecter
-          </button>
-        </aside>
+          <div className="mt-auto space-y-2 border-t border-hair pt-4">
+            <p className="truncate px-1 text-[13px] font-medium text-ink">{name}</p>
+            {user.email && <p className="-mt-1.5 truncate px-1 text-[12px] text-mute">{user.email}</p>}
+            <button type="button" onClick={switchAccount} className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-sunken"><Repeat className="h-4 w-4" aria-hidden />{t("common.switch_account")}</button>
+            <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] font-medium text-mute transition-colors hover:bg-sunken hover:text-ink"><LogOut className="h-4 w-4" aria-hidden />{t("common.logout")}</button>
+          </div>
+        </div>
+      </aside>
 
-        <div className="flex-1 pb-20 md:pb-8">{children}</div>
+      <div className="min-w-0 pb-20 md:pb-8">
+        <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/85 px-4 backdrop-blur sm:px-8">
+          <Link href="/" className="md:hidden" aria-label={t("landing.nav.home")}><Brand tag="" /></Link>
+          <div className="ml-auto flex items-center gap-1.5">
+            <LanguageSwitcher />
+            <ThemeToggle />
+            <AppLauncher />
+          </div>
+        </div>
+        <div className="mx-auto max-w-6xl">{children}</div>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 flex border-t border-gray-200 bg-white md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-line bg-panel/95 backdrop-blur md:hidden" aria-label={t("manager.title")}>
         {navItems.map((item) => (
-          <Link
-            key={item.label}
-            href={item.hash ? `${item.href}#${item.hash}` : item.href}
-            className="flex flex-1 flex-col items-center gap-1 py-3 text-xs text-gray-500"
-          >
-            <item.icon className="h-5 w-5" />
-            {item.label.split(" ")[0]}
+          <Link key={item.labelKey} href={item.view ? `/rp-manager#${item.view}` : "/rp-manager"} className={cn("flex min-w-[64px] flex-1 flex-col items-center gap-1 py-2.5 text-[11px]", pathname === "/rp-manager" && activeKey(item.view) ? "text-accent-strong" : "text-mute")}>
+            <item.icon className="h-5 w-5" aria-hidden />
+            {t(`${item.labelKey}_short`)}
           </Link>
         ))}
+        <button type="button" onClick={switchAccount} className="flex min-w-[64px] flex-1 flex-col items-center gap-1 py-2.5 text-[11px] text-mute"><Repeat className="h-5 w-5" aria-hidden />{t("common.switch_account_short")}</button>
       </nav>
     </div>
   );

@@ -5,7 +5,8 @@ Contrat : `SSO-CONTRAT.md` et `cahier-sso-applications.pdf` (dossier `yowauth-SS
 
 Les boutons **Se connecter avec Yowyob** et **Créer un compte** envoient la personne sur Yowyob One ID (mot de passe, code
 de vérification, e-mail, choix de l'organisation), qui la renvoie ici, connectée. Tant que les cinq variables ne sont pas
-toutes remplies, l'ancien formulaire est conservé.
+toutes remplies, la connexion est annoncée indisponible : il n'y a plus de formulaire de mot de passe, One ID est le seul moyen
+de se connecter.
 
 ## Adresses (port local par défaut : **3030**)
 
@@ -53,6 +54,10 @@ qui exposent `/api/auth/sso/start` reçoivent l'organisation et l'agence de la s
 **portail** configuré (`YOWAUTH_URL`), pas le nom d'hôte, car TiiBnTick utilise le Kernel de développement même en production.
 « Changer d'organisation » liste `GET /api/auth/me/contexts` et change de contexte sans mot de passe
 (`POST /api/auth/switch-context`) ; second facteur exigé → redirection vers le portail (`prompt=select_account`).
+**Changer de compte** (à côté de « Se déconnecter », dans l'espace gestionnaire) : le Kernel révoque la session de One ID,
+la session locale est effacée, puis la personne est renvoyée vers `GET /api/auth/sso/start?prompt=login` ; le portail propose
+alors les comptes déjà utilisés sur l'appareil (comportement « Changer de compte » de KSM). Aucune adresse du portail n'est
+écrite en dur : elle suit `YOWAUTH_URL`.
 Ne pas poser de « service d'accès » sur `tibntick-backend` : il bloquerait les organisations non abonnées sur Entry, Go et le Core.
 
 ## Variables d'environnement (serveur uniquement)

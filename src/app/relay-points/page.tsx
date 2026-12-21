@@ -2,215 +2,120 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { List, Map, Navigation, Plus } from "lucide-react";
+import { List, Map as MapIcon, Navigation, Plus } from "lucide-react";
 import { searchRelayPoints } from "@/services/relayPointService";
 import type { RelayPointSearchResult } from "@/types/relayPoint";
 import RelayPointMap from "@/components/relay/RelayPointMap";
 import RelayPointList from "@/components/relay/RelayPointList";
-import RelayPointCard from "@/components/relay/RelayPointCard";
-import {
-  DEFAULT_MAP_CENTER,
-  getDeviceLocation,
-} from "@/lib/geocoding";
+import { PlaceSearch } from "@/components/PlaceSearch";
+import { PublicShell } from "@/components/shell/PublicShell";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/layout";
+import { ErrorState, SkeletonCards } from "@/components/ui/states";
+import { useT } from "@/context/I18nContext";
+import { DEFAULT_MAP_CENTER, getDeviceLocation } from "@/lib/geocoding";
+import { cn } from "@/lib/utils";
 
+const RADII = [5, 10, 25, 50];
+
+/** Trouver un point relais près d'un lieu : le Core cherche (du plus proche au plus éloigné), la carte et la liste suivent. */
 export default function RelayPointsPage() {
+  const t = useT();
   const [view, setView] = useState<"map" | "list">("map");
   const [points, setPoints] = useState<RelayPointSearchResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
   const [locating, setLocating] = useState(false);
+  const [locateFailed, setLocateFailed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [center, setCenter] = useState(DEFAULT_MAP_CENTER);
   const [radiusKm, setRadiusKm] = useState(10);
-  const [radiusInput, setRadiusInput] = useState(String(10));
-  const [radiusError, setRadiusError] = useState<string | null>(null);
-  const [onlyAvailable, setOnlyAvailable] = useState(true);
 
-  const loadPoints = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const results = await searchRelayPoints({
-        latitude: center.latitude,
-        longitude: center.longitude,
-        radiusKm,
-        onlyAvailable,
-      });
-      setPoints(results);
-    } catch {
+      setPoints(await searchRelayPoints({ latitude: center.latitude, longitude: center.longitude, radiusKm, onlyAvailable: true }));
+    } catch (e) {
       setPoints([]);
+      setError(e);
     } finally {
       setLoading(false);
     }
-  }, [center, radiusKm, onlyAvailable]);
+  }, [center, radiusKm]);
 
-  useEffect(() => {
-    loadPoints();
-  }, [loadPoints]);
+  useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    setRadiusInput(String(radiusKm));
-  }, [radiusKm]);
-
-  function handleRadiusInput(value: string) {
-    setRadiusInput(value);
-    const numeric = Number(value);
-    if (value.trim() === "") {
-      setRadiusError("Entrez un rayon valide.");
-      return;
-    }
-    if (Number.isNaN(numeric) || numeric <= 0) {
-      setRadiusError("Le rayon doit être un nombre positif.");
-      return;
-    }
-    setRadiusError(null);
-    setRadiusKm(numeric);
-  }
-
-  async function handleUseMyLocation() {
+  async function useMyLocation() {
     setLocating(true);
+    setLocateFailed(false);
     try {
       const loc = await getDeviceLocation();
       setCenter({ latitude: loc.latitude, longitude: loc.longitude });
       setSelectedId(null);
     } catch {
-      alert("Impossible d'obtenir votre position");
+      setLocateFailed(true);
     } finally {
       setLocating(false);
     }
   }
 
-  const selected = points.find((p) => p.id === selectedId);
-
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <PublicShell>
+      <PageHeader
+        eyebrow={t("search.eyebrow")}
+        title={t("search.title")}
+        description={t("search.subtitle")}
+        actions={<Link href="/relay-points/postuler" className={cn(buttonVariants())}><Plus />{t("landing.nav.apply")}</Link>}
+      />
+
+      <div className="mb-5 grid gap-3 rounded-xl border border-line bg-panel p-4 lg:grid-cols-[minmax(240px,1fr)_auto_auto] lg:items-end">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Points relais</h1>
-          <p className="text-sm text-gray-500">
-            Trouvez un point relais près de vous
-          </p>
+          <p className="mb-1.5 text-[12.5px] font-medium text-ink">{t("search.place")}</p>
+          <PlaceSearch near={{ lat: center.latitude, lon: center.longitude }} onPick={(p) => { setCenter({ latitude: p.lat, longitude: p.lon }); setSelectedId(null); }} />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:border-orange-300 hover:text-orange-700"
-          >
-            ← Retour
-          </Link>
-          <Link
-            href="/relay-points/postuler"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
-          >
-            <Plus className="h-4 w-4" />
-            Devenir point relais
-          </Link>
-        </div>
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={handleUseMyLocation}
-          disabled={locating}
-          className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-2 text-sm font-medium text-orange-700 hover:bg-orange-100"
-        >
-          <Navigation className="h-4 w-4" />
-          {locating ? "Localisation..." : "Utiliser ma position"}
-        </button>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {[5, 10, 25, 50].map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => handleRadiusInput(String(preset))}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                  radiusKm === preset
-                    ? "bg-orange-600 text-white"
-                    : "border border-gray-200 bg-white text-gray-600 hover:border-orange-300"
-                }`}
-              >
-                {preset} km
-              </button>
+        <div>
+          <p className="mb-1.5 text-[12.5px] font-medium text-ink">{t("search.radius")}</p>
+          <div role="group" aria-label={t("search.radius")} className="flex gap-1.5">
+            {RADII.map((r) => (
+              <button key={r} type="button" aria-pressed={radiusKm === r} onClick={() => setRadiusKm(r)} className={cn("h-9 rounded-lg border px-3 text-[13px] font-medium tnum transition-colors", radiusKm === r ? "border-accent/60 bg-accent-soft/60 text-ink" : "border-line text-mute hover:border-faint/50")}>{r} km</button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              inputMode="decimal"
-              value={radiusInput}
-              onChange={(e) => handleRadiusInput(e.target.value)}
-              placeholder="Ou entrez une valeur"
-              className={`rounded-xl border px-3 py-2 text-sm flex-1 ${
-                radiusError ? "border-red-500" : "border-gray-200"
-              }`}
-              aria-label="Rayon de recherche personnalisé en kilomètres"
-              pattern="[0-9]*"
-            />
-            <span className="text-sm font-medium text-gray-600">km</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={useMyLocation} loading={locating}><Navigation />{locating ? t("search.locating") : t("search.my_position")}</Button>
+          <div role="group" aria-label={t("search.view")} className="flex rounded-lg border border-line p-0.5">
+            {([["map", MapIcon], ["list", List]] as const).map(([v, Icon]) => (
+              <button key={v} type="button" aria-pressed={view === v} aria-label={t(`search.view.${v}`)} onClick={() => setView(v)} className={cn("grid size-8 place-items-center rounded-md transition-colors", view === v ? "bg-accent-strong text-accent-ink" : "text-mute hover:text-ink")}><Icon size={16} aria-hidden /></button>
+            ))}
           </div>
-          {radiusError ? (
-            <span className="text-xs text-red-500">{radiusError}</span>
-          ) : null}
         </div>
-
-        <label className="flex items-center gap-2 text-sm text-gray-600">
-          <input
-            type="checkbox"
-            checked={onlyAvailable}
-            onChange={(e) => setOnlyAvailable(e.target.checked)}
-            className="rounded border-gray-300 text-orange-600"
-          />
-          Uniquement disponibles
-        </label>
-
-        <div className="ml-auto flex rounded-xl border border-gray-200 p-1">
-          <button
-            type="button"
-            onClick={() => setView("map")}
-            className={`rounded-lg px-3 py-1.5 text-sm ${
-              view === "map" ? "bg-orange-600 text-white" : "text-gray-600"
-            }`}
-          >
-            <Map className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("list")}
-            className={`rounded-lg px-3 py-1.5 text-sm ${
-              view === "list" ? "bg-orange-600 text-white" : "text-gray-600"
-            }`}
-          >
-            <List className="h-4 w-4" />
-          </button>
-        </div>
+        {locateFailed && <p role="alert" className="text-[12.5px] text-bad lg:col-span-3">{t("search.locate_failed")}</p>}
       </div>
 
       {loading ? (
-        <div className="space-y-3">
-          <div className="h-80 animate-pulse rounded-2xl bg-gray-200" />
-          <div className="h-24 animate-pulse rounded-2xl bg-gray-200" />
-        </div>
+        <SkeletonCards count={3} />
+      ) : error ? (
+        <ErrorState error={error} onRetry={load} />
       ) : view === "map" ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
           <RelayPointMap
             points={points}
             center={center}
             selectedId={selectedId}
-            onCenterChange={(coords) => {
-              setCenter(coords);
-              setSelectedId(null);
-            }}
+            onSelect={setSelectedId}
+            onCenterChange={(c) => { setCenter(c); setSelectedId(null); }}
             radiusKm={radiusKm}
-            className="h-[420px] w-full rounded-2xl border border-gray-200"
+            className="h-[460px] w-full overflow-hidden rounded-xl border border-line"
           />
-          <div className="space-y-3">
-            <RelayPointList points={points.slice(0, 5)} selectedId={selectedId} />
+          <div className="max-h-[460px] overflow-y-auto pr-1">
+            <RelayPointList points={points} selectedId={selectedId} />
           </div>
         </div>
       ) : (
         <RelayPointList points={points} />
       )}
-    </div>
+      {!loading && !error && points.length > 0 && <p className="mt-4 text-[12.5px] text-faint tnum">{t("search.count", { n: points.length, km: radiusKm })}</p>}
+    </PublicShell>
   );
 }

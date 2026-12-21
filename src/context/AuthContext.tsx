@@ -7,6 +7,7 @@ import React, {
   useRef,
   ReactNode,
 } from "react";
+import { SWITCH_ACCOUNT_URL } from "@/lib/ssoClient";
 
 export interface User {
   token: string;
@@ -46,6 +47,8 @@ interface AuthContextType {
   loading: boolean;
   login: (userData: User) => void;
   logout: () => void;
+  /** Quitte ce compte et rouvre Yowyob One ID sur le choix des comptes (sans fermer la session du portail). */
+  switchAccount: () => void;
   refreshUser: () => Promise<void>;
 }
 
@@ -87,6 +90,33 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       });
   };
 
+  /**
+   * « Changer de compte » : révoque la session au Kernel, efface la session locale puis renvoie vers One ID avec
+   * `prompt=login` ; le portail propose alors les comptes déjà utilisés sur l'appareil. Contrairement à la déconnexion,
+   * la session du portail N'est PAS fermée (c'est ce qui permet de retrouver ses autres comptes). Hors SSO, il n'y a pas
+   * de portail : c'est une simple déconnexion.
+   */
+  const switchAccount = () => {
+    if (user?.via !== "sso") {
+      logout();
+      return;
+    }
+    const ending = user;
+    const revocation = fetch("/api/auth/sso/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ending.token}` },
+      // La route révoque au Kernel et rend l'adresse de fermeture du portail : on ne la suit PAS ici.
+      body: JSON.stringify({ refreshToken: ending.refreshToken }),
+      cache: "no-store",
+    }).catch(() => undefined);
+    const bounded = Promise.race([revocation, new Promise<void>((r) => setTimeout(r, 3000))]);
+    setUser(null);
+    window.localStorage.removeItem("tiibntick_user");
+    void bounded.then(() => {
+      window.location.href = SWITCH_ACCOUNT_URL;
+    });
+  };
+
   const refreshUser = async () => {
     if (typeof window !== "undefined") {
       const storedUser = window.localStorage.getItem("tiibntick_user");
@@ -115,7 +145,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, switchAccount, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
@@ -129,6 +159,7 @@ export const useAuth = () => {
       loading: false,
       login: () => {},
       logout: () => {},
+      switchAccount: () => {},
       refreshUser: async () => {},
     } as AuthContextType;
   }

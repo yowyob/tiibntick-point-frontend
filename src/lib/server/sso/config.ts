@@ -5,8 +5,8 @@ import type { PendingLogin, YowAuthSsoConfig } from "./yowauth-sso";
  * Connexion unifiée Yowyob (SSO, OAuth 2.0 code + PKCE). Toutes les variables sont lues côté serveur, jamais exposées
  * au navigateur (aucune NEXT_PUBLIC_*). Guide : https://auth-dev.yowyob.com/docs/sso — voir docs/SSO-YOWAUTH.md.
  *
- * Tant que la configuration est incomplète, `ssoConfig()` vaut null et l'application garde son ancien formulaire de
- * connexion : on ne livre pas un front sans moyen de se connecter.
+ * Tant que la configuration est incomplète, `ssoConfig()` vaut null : la connexion est annoncée indisponible (il n'y a
+ * plus de formulaire de mot de passe, Yowyob One ID est le seul moyen de se connecter).
  */
 
 export const PENDING_COOKIE = "tnt_point_sso";
@@ -27,7 +27,7 @@ export function ssoConfig(): YowAuthSsoConfig | null {
   if (!warned && values.some(Boolean)) {
     warned = true;
     console.warn(
-      "[sso] configuration incomplète (YOWAUTH_URL, KERNEL_BASE_URL, KERNEL_CLIENT_ID, KERNEL_CLIENT_API_KEY, YOWAUTH_REDIRECT_URI) : le formulaire de connexion est conservé.",
+      "[sso] configuration incomplète (YOWAUTH_URL, KERNEL_BASE_URL, KERNEL_CLIENT_ID, KERNEL_CLIENT_API_KEY, YOWAUTH_REDIRECT_URI) : la connexion est indisponible tant que les cinq variables ne sont pas toutes renseignées.",
     );
   }
   return null;

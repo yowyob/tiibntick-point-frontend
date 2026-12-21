@@ -1,116 +1,76 @@
+"use client";
+
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { ArrowLeft, MapPin, Phone, Clock, Wallet } from "lucide-react";
-import { getRelayPointById } from "@/lib/relayData";
-import {
-  RELAY_POINT_TYPE_LABELS,
-  DAY_LABELS,
-} from "@/types/relayPoint";
-import { formatFcfa } from "@/lib/utils";
-import { RelayStatusBadge, CapacityBadge } from "@/components/relay/RelayStatusBadge";
-import RelayPointDetailMap from "@/components/relay/RelayPointDetailMap";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Boxes, MapPin, Phone, Ruler } from "lucide-react";
+import { getRelayPointDetail, type RelayPointDetail } from "@/services/relayPointService";
+import { CapacityBadge, Occupancy, RelayStatusBadge } from "@/components/relay/RelayStatusBadge";
+import { PublicShell } from "@/components/shell/PublicShell";
+import { DescriptionList, PageHeader, Panel } from "@/components/ui/layout";
+import { ErrorState, SkeletonPage } from "@/components/ui/states";
+import { Tag } from "@/components/ui/status";
+import { useT } from "@/context/I18nContext";
 
-interface PageProps {
-  params: { id: string };
-  searchParams: { from?: string };
-}
+const MapView = dynamic(() => import("@/components/MapView"), { ssr: false, loading: () => <div className="skeleton h-72 w-full rounded-xl" /> });
 
-export default function RelayPointDetailPage({
-  params,
-  searchParams,
-}: PageProps) {
-  const point = getRelayPointById(params.id);
-  if (!point) notFound();
+export default function RelayPointDetailPage({ params }: { params: { id: string } }) {
+  const t = useT();
+  const [point, setPoint] = useState<RelayPointDetail | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
 
-  const fromOrder = searchParams.from === "order";
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setPoint(await getRelayPointDetail(params.id));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [params.id]);
+  useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
-      <Link
-        href="/relay-points"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-orange-600"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Retour
-      </Link>
-
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-sm text-gray-500">
-            {RELAY_POINT_TYPE_LABELS[point.type]}
-          </p>
-          <h1 className="text-2xl font-bold text-gray-900">{point.name}</h1>
-          <p className="text-gray-500">
-            {point.address}, {point.lieuDit} — {point.city}, {point.region}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <RelayStatusBadge status={point.status} />
-          <CapacityBadge
-            currentLoad={point.currentLoad}
-            capacity={point.capacity}
+    <PublicShell width="max-w-5xl">
+      <Link href="/relay-points" className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden />{t("common.back")}</Link>
+      {loading ? (
+        <SkeletonPage />
+      ) : error || !point ? (
+        <ErrorState error={error ?? new Error("missing")} onRetry={load} />
+      ) : (
+        <>
+          <PageHeader
+            eyebrow={t(`apply.type.${point.type}`)}
+            title={point.name}
+            description={[point.address, point.lieuDit, point.city].filter(Boolean).join(", ")}
+            actions={<><RelayStatusBadge status={point.status} /><CapacityBadge currentLoad={point.currentLoad} capacity={point.capacity} /></>}
           />
-        </div>
-      </div>
-
-      <RelayPointDetailMap point={point} />
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <h2 className="mb-3 font-semibold">Informations</h2>
-          <dl className="space-y-2 text-sm">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-orange-500" />
-              <span>
-                {point.address}, {point.lieuDit}
-              </span>
+          {point.latitude && point.longitude ? (
+            <div className="mb-6 overflow-hidden rounded-xl border border-line">
+              <MapView center={{ latitude: point.latitude, longitude: point.longitude }} zoom={16} markers={[{ id: point.id, latitude: point.latitude, longitude: point.longitude, label: point.name }]} className="h-72 w-full" />
             </div>
-            {/* The property ownerPhone was removed from RelayPoint. We should hide it or use a placeholder until the "Manager" data is fetched. 
-            FIX: Access via manager info if available, or just hide for now */}
-            <div className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-orange-500" />
-              <span>Contact indisponible (voir manager)</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-orange-500" />
-              <span>
-                Frais de manutention : {formatFcfa(point.handlingFee)}
-              </span>
-            </div>
-            <div className="text-gray-500">
-              Capacité : {point.currentLoad}/{point.capacity} colis
-            </div>
-          </dl>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <h2 className="mb-3 flex items-center gap-2 font-semibold">
-            <Clock className="h-4 w-4 text-orange-500" />
-            Horaires
-          </h2>
-          <ul className="space-y-1 text-sm">
-            {point.openingHours.map((h) => (
-              <li key={h.day} className="flex justify-between">
-                <span>{DAY_LABELS[h.day]}</span>
-                <span className="text-gray-500">
-                  {h.open === "00:00" && h.close === "00:00"
-                    ? "Fermé"
-                    : `${h.open} – ${h.close}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      {fromOrder && point.currentLoad < point.capacity && (
-        <button
-          type="button"
-          className="mt-6 w-full rounded-xl bg-orange-600 py-3.5 text-sm font-semibold text-white hover:bg-orange-700"
-        >
-          Choisir ce point relais
-        </button>
+          ) : null}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Panel title={t("detail.info")} index={0}>
+              <DescriptionList items={[
+                { label: <span className="inline-flex items-center gap-1.5"><MapPin size={13} aria-hidden />{t("apply.address")}</span>, value: [point.address, point.city].filter(Boolean).join(", ") || "—" },
+                { label: t("apply.landmark"), value: point.lieuDit || "—" },
+                { label: <span className="inline-flex items-center gap-1.5"><Phone size={13} aria-hidden />{t("apply.phone")}</span>, value: point.ownerPhone || "—" },
+              ]} />
+            </Panel>
+            <Panel title={t("detail.storage")} index={1}>
+              <Occupancy currentLoad={point.currentLoad} capacity={point.capacity} />
+              {(point.storageLength || point.storageWidth || point.storageHeight) && (
+                <p className="mt-4 flex items-center gap-2 text-[13.5px] text-mute"><Ruler size={14} aria-hidden /><Tag>{[point.storageLength, point.storageWidth, point.storageHeight].filter(Boolean).join(" × ")} {point.storageDimensionUnit ?? "cm"}</Tag></p>
+              )}
+              {point.freePlaces != null && <p className="mt-3 flex items-center gap-2 text-[13.5px] text-ink tnum"><Boxes size={14} aria-hidden />{t("relay.free_places", { n: point.freePlaces })}</p>}
+            </Panel>
+          </div>
+        </>
       )}
-    </div>
+    </PublicShell>
   );
 }

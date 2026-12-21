@@ -37,7 +37,7 @@ import type {
 //   client-callable endpoint to PATCH a position (that comes from the
 //   freelancer's own GPS ping). Different shape, not a drop-in replacement.
 // - relayOwnerLogin: STILL MOCK, and shouldn't be built as-is — login is
-//   unified and email-based (`POST /api/auth/login` — AuthRequestDTO has no
+//   unified and email-based (Yowyob One ID; AuthRequestDTO has no
 //   phone field). There is no phone+password login endpoint; switching this
 //   means changing the rp-manager login form, a separate product decision
 //   (see RemindContexte.md "relay-auth/** — pas besoin d'un flow séparé").

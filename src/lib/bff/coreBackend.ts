@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 const CORE_BACKEND_URL = process.env.CORE_BACKEND_URL ?? "http://localhost:8080";
 
 export class CoreBackendError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
     this.name = "CoreBackendError";
   }
@@ -40,6 +40,8 @@ export async function coreFetch<T>(
 ): Promise<T> {
   const { authorization, ...init } = options;
   const res = await fetchWithRetry(`${CORE_BACKEND_URL}${path}`, {
+    // Never serve a stale Core answer from Next's data cache: stock, status and hours must be live.
+    cache: "no-store",
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -51,7 +53,7 @@ export async function coreFetch<T>(
   const body = await res.json().catch(() => undefined);
   if (!res.ok) {
     const message = body?.message ?? body?.detail ?? res.statusText;
-    throw new CoreBackendError(res.status, message);
+    throw new CoreBackendError(res.status, message, typeof body?.code === "string" ? body.code : undefined);
   }
   return body as T;
 }
@@ -73,6 +75,7 @@ export async function coreFetchMultipart<T>(
 ): Promise<T> {
   const res = await fetchWithRetry(`${CORE_BACKEND_URL}${path}`, {
     method: options.method ?? "POST",
+    cache: "no-store",
     headers: options.authorization ? { Authorization: options.authorization } : undefined,
     body: formData,
   });
@@ -84,52 +87,10 @@ export async function coreFetchMultipart<T>(
   return body as T;
 }
 
-const CORE_PLATFORM_CLIENT_ID = process.env.CORE_PLATFORM_CLIENT_ID ?? "";
-const CORE_PLATFORM_API_KEY = process.env.CORE_PLATFORM_API_KEY ?? "";
-
-/**
- * ApiResponse envelope shape used by the Kernel auth gateway
- * (tnt-platform-gateway-core, /api/v1/auth/**) — distinct from the raw DTOs
- * GOFP's own business endpoints return via coreFetch.
- */
-interface KernelApiResponse<T> {
-  status: "SUCCESS" | "ERROR";
-  data: T | null;
-  error: { code: string; message: string; violations: unknown[]; path: string | null } | null;
-  correlationId: string;
-  timestamp: number;
-}
-
-/**
- * Calls the Kernel auth gateway (`/api/v1/auth/**`, implemented in
- * tnt-platform-gateway-core, not GOFP). Unlike coreFetch, this always sends
- * the platform-client identity (X-Client-Id/X-Api-Key) that this gateway
- * requires on every call — Point Relais has none of its own provisioned yet,
- * so this currently reuses Link's DEV pair (see RemindContexte.md). Unwraps
- * the {status,data,error} envelope and throws CoreBackendError on "ERROR".
- */
-export async function kernelAuthFetch<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetchWithRetry(`${CORE_BACKEND_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Client-Id": CORE_PLATFORM_CLIENT_ID,
-      "X-Api-Key": CORE_PLATFORM_API_KEY,
-    },
-    body: JSON.stringify(body),
-  });
-  const envelope = (await res.json().catch(() => undefined)) as KernelApiResponse<T> | undefined;
-  if (!res.ok || !envelope || envelope.status === "ERROR") {
-    const message = envelope?.error?.message ?? res.statusText;
-    throw new CoreBackendError(res.status, message);
-  }
-  return envelope.data as T;
-}
-
 /** Maps a CoreBackendError (or anything else) to a JSON NextResponse. */
 export function coreErrorResponse(error: unknown): NextResponse {
   if (error instanceof CoreBackendError) {
-    return NextResponse.json({ message: error.message }, { status: error.status });
+    return NextResponse.json({ message: error.message, ...(error.code ? { code: error.code } : {}) }, { status: error.status });
   }
   console.error("BFF route unexpected error:", error);
   return NextResponse.json({ message: "Erreur interne" }, { status: 500 });

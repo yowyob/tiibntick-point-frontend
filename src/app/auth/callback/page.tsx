@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth, type User } from "@/context/AuthContext";
-import { homePathForUser, ssoErrorMessage, ssoStartUrl } from "@/lib/ssoClient";
+import { homePathForUser, ssoErrorKey, ssoStartUrl } from "@/lib/ssoClient";
+import { useT } from "@/context/I18nContext";
 
 /**
  * Retour de Yowyob One ID : l'adresse YOWAUTH_REDIRECT_URI, déclarée au Kernel. Le navigateur y arrive avec `?code&state` ;
@@ -13,6 +14,7 @@ import { homePathForUser, ssoErrorMessage, ssoStartUrl } from "@/lib/ssoClient";
  */
 export default function SsoCallbackPage() {
   const router = useRouter();
+  const t = useT();
   const { login } = useAuth();
   const [errorCode, setErrorCode] = useState<string | null>(null);
   // Le code ne sert qu'UNE fois : un seul échange, même si l'effet est rejoué (mode strict, rechargement).
@@ -54,24 +56,24 @@ export default function SsoCallbackPage() {
   }, [login, router]);
 
   return (
-    <div className="min-h-screen bg-[#f5f0e6] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm p-8 text-center space-y-4">
+    <div className="min-h-screen bg-paper flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-panel border border-line rounded-2xl shadow-sm p-8 text-center space-y-4">
         {errorCode ? (
           <>
-            <p role="alert" className="text-sm text-red-600">
-              {ssoErrorMessage(errorCode)}
+            <p role="alert" className="text-sm text-bad">
+              {t(ssoErrorKey(errorCode))}
             </p>
             <a href={ssoStartUrl()} className="block w-full rounded-lg bg-orange-600 py-3 text-sm font-semibold text-white hover:bg-orange-700">
-              Recommencer
+              {t("common.retry_login")}
             </a>
-            <Link href="/" className="block text-sm text-gray-500 hover:underline">
-              Retour à l&apos;accueil
+            <Link href="/" className="block text-sm text-mute hover:underline">
+              {t("common.back_home")}
             </Link>
           </>
         ) : (
-          <p role="status" className="flex items-center justify-center gap-2 text-gray-500">
+          <p role="status" className="flex items-center justify-center gap-2 text-mute">
             <Loader2 className="h-5 w-5 animate-spin" />
-            Finalisation de votre connexion…
+            {t("sso.finishing")}
           </p>
         )}
       </div>

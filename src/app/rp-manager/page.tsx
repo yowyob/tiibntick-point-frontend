@@ -1,456 +1,226 @@
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Package, ScanLine, Bell, MapPin } from "lucide-react";
-import {
-  type RelayPoint,
-  type RelayParcelEntry,
-  type RelayNotification,
-  RelayPointStatusBackend,
-  RelayPointPricingPolicy,
-} from "@/types/relayPoint";
-import { formatFcfa } from "@/lib/utils";
-import { CapacityBadge } from "@/components/relay/RelayStatusBadge";
-import ParcelInventoryTable from "@/components/relay/ParcelInventoryTable";
-import HandoverModal, {
-  type HandoverMode,
-} from "@/components/relay/HandoverModal";
-import {
-  getRelayPointParcels,
-  getRelayNotifications,
-} from "@/services/relayPointService";
-import { CustomInput } from "@/components/ui/CustomInput";
-import { fetchRelayMe } from "@/lib/relayMe";
+import { ArrowLeft, Inbox, KeyRound, Plus, Pause, Play, ScanLine, Store } from "lucide-react";
+import { NotCurrent, needsCurrent } from "@/components/console/NotCurrent";
+import { ExpectedParcels } from "@/components/console/ExpectedParcels";
+import { FleetPanel } from "@/components/console/FleetPanel";
+import { ShipmentsPanel } from "@/components/console/ShipmentsPanel";
+import { UnretrievedParcels } from "@/components/console/UnretrievedParcels";
+import { HandoverDialog, type HandoverMode } from "@/components/console/HandoverDialog";
+import { HoursEditor } from "@/components/console/HoursEditor";
+import { ParcelTable } from "@/components/console/ParcelTable";
+import { PointCard } from "@/components/console/PointCard";
+import { PricingForm } from "@/components/console/PricingForm";
+import { EASE, Stagger, StaggerItem } from "@/components/motion/primitives";
+import { Occupancy, RelayStatusBadge } from "@/components/relay/RelayStatusBadge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { EmptyState, Notice, PageHeader, Panel, Stat, StatRow } from "@/components/ui/layout";
+import { AsyncBlock, ErrorState, SkeletonCards, SkeletonLines } from "@/components/ui/states";
+import { Tag } from "@/components/ui/status";
+import { useAuth } from "@/context/AuthContext";
+import { useT } from "@/context/I18nContext";
+import { useToast } from "@/hooks/use-toast";
+import { errorText } from "@/lib/client/errors";
+import { useQuery } from "@/lib/client/use-query";
+import { cn } from "@/lib/utils";
+import { getExpected, getHours, getMe, getParcels, getPricing, setPointActive, switchToPoint } from "@/services/managerService";
+import { RelayPointStatusBackend, type RelayParcelEntry, type RelayPoint } from "@/types/relayPoint";
+import { MANAGER_VIEWS, type ManagerView } from "@/lib/managerViews";
 
-interface OwnerMe {
-  fullName: string;
-  phone: string;
-  managedRelayPointIds: string[];
-  relayPoints: RelayPoint[];
-}
+const isView = (v: string): v is ManagerView => (MANAGER_VIEWS as readonly string[]).includes(v);
+function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged }: { point: RelayPoint; current: boolean; view: ManagerView; onView: (v: ManagerView) => void; onBack: () => void; epoch: number; onChanged: () => void }) {
+  const t = useT();
+  const { toast } = useToast();
+  const approved = point.status === RelayPointStatusBackend.APPROVED;
+  const [modal, setModal] = useState<{ mode: HandoverMode; tracking?: string } | null>(null);
+  const [toggling, setToggling] = useState(false);
+  const parcels = useQuery(() => getParcels(point.id), [point.id, epoch, approved]);
+  const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"]);
+  const hours = useQuery(() => getHours(point.id), [point.id, epoch, view === "hours"]);
+  const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"]);
 
-export default function RelayDashboardPage() {
-  const [owner, setOwner] = useState<OwnerMe | null>(null);
-  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
-  const [parcels, setParcels] = useState<RelayParcelEntry[]>([]);
-  const [notifications, setNotifications] = useState<RelayNotification[]>([]);
-  const [loadingOwner, setLoadingOwner] = useState(true);
-  const [loadingPointData, setLoadingPointData] = useState(false);
-  const [modalParcel, setModalParcel] = useState<RelayParcelEntry | null>(null);
-  const [modalMode, setModalMode] = useState<HandoverMode | null>(null);
-  // Pricing policy
-  const [activeSection, setActiveSection] = useState<"dashboard" | "pricing">(
-    "dashboard",
-  );
-  const [pricing, setPricing] = useState<RelayPointPricingPolicy | null>(null);
-  // Load pricing when a point is selected
-  useEffect(() => {
-    if (selectedPointId) {
-      fetch(`/api/relay-points/${selectedPointId}/pricing`)
-        .then((res) => {
-          if (!res.ok) throw new Error("Not found");
-          return res.json();
-        })
-        .then((data) => setPricing(data.data))
-        .catch((err) => console.warn("Pricing not yet defined for this point"));
-    }
-  }, [selectedPointId]);
+  const atHub = (parcels.data ?? []).filter((p: RelayParcelEntry) => p.status === "AT_HUB");
+  const paused = point.isActive === false;
 
-  const handleSavePricing = async () => {
-    if (!selectedPointId || !pricing) return;
-
+  async function toggle() {
+    setToggling(true);
     try {
-      const res = await fetch(`/api/relay-points/${selectedPointId}/pricing`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pricing),
-      });
-      const data = await res.json();
-      if (data.success) {
-        alert("Politique de prix mise à jour !");
-      }
+      await setPointActive(point.id, paused);
+      toast({ title: paused ? t("manager.toggle.reopened") : t("manager.toggle.paused") });
+      onChanged();
     } catch (e) {
-      console.error("Save error", e);
-    }
-  };
-  //
-  const [activeView, setActiveView] = useState("stock");
-
-  useEffect(() => {
-    const handleHash = () => {
-      const hash = window.location.hash.replace("#", "");
-      setActiveView(hash || "stock");
-    };
-    window.addEventListener("hashchange", handleHash);
-    handleHash(); // Initial check
-    return () => window.removeEventListener("hashchange", handleHash);
-  }, []);
-
-  const selectedPoint =
-    owner?.relayPoints.find((rp) => rp.id === selectedPointId) ?? null;
-  const relayPointId = selectedPoint?.id ?? null;
-
-  const totalLoad = useMemo(
-    () => owner?.relayPoints.reduce((sum, rp) => sum + rp.currentLoad, 0) ?? 0,
-    [owner],
-  );
-  const totalCapacity = useMemo(
-    () => owner?.relayPoints.reduce((sum, rp) => sum + rp.capacity, 0) ?? 0,
-    [owner],
-  );
-
-  const loadOwner = useCallback(async () => {
-    setLoadingOwner(true);
-    try {
-      const meData = await fetchRelayMe();
-      if (!meData.success) return;
-
-      setOwner(meData.data);
-      setSelectedPointId(null);
-    } finally {
-      setLoadingOwner(false);
-    }
-  }, []);
-
-  const loadPointData = useCallback(async () => {
-    if (!selectedPoint?.id) {
-      setParcels([]);
-      setNotifications([]);
-      return;
-    }
-
-    setLoadingPointData(true);
-    try {
-      const [parcelList, notifs] = await Promise.all([
-        getRelayPointParcels(selectedPoint.id),
-        getRelayNotifications(selectedPoint.id),
-      ]);
-      setParcels(parcelList);
-      setNotifications(notifs);
-    } finally {
-      setLoadingPointData(false);
-    }
-  }, [selectedPoint]);
-
-  useEffect(() => {
-    loadOwner();
-  }, [loadOwner]);
-
-  useEffect(() => {
-    loadPointData();
-  }, [loadPointData]);
-
-  const atHub = parcels.filter((p) => p.status === "AT_HUB");
-  const estimatedRevenue = atHub.length * (selectedPoint?.handlingFee ?? 0);
-
-  function openModal(mode: HandoverMode, parcel?: RelayParcelEntry) {
-    if (parcel) {
-      setModalParcel(parcel);
-      setModalMode(mode);
-      return;
-    }
-    if (mode === "pickup" && atHub.length > 0) {
-      setModalParcel(atHub[0]);
-      setModalMode(mode);
-      return;
-    }
-    if (mode === "deposit") {
-      const inTransit = parcels.filter((p) => p.status === "IN_TRANSIT");
-      setModalParcel(inTransit[0] ?? null);
-      setModalMode(mode);
-    }
-  }
-
-  if (loadingOwner) {
-    return (
-      <div className="space-y-4 p-6">
-        <div className="h-32 animate-pulse rounded-2xl bg-gray-200" />
-        <div className="h-64 animate-pulse rounded-2xl bg-gray-200" />
-      </div>
-    );
-  }
-
-  if (!owner) {
-    return (
-      <div className="p-6 text-center text-gray-500">
-        Impossible de charger votre compte.
-      </div>
-    );
-  }
-
-  if (selectedPoint) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setSelectedPointId(null)}
-            className="inline-flex items-center gap-2 rounded-3xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            <ArrowLeft className="h-4 w-4" /> Retour au tableau de bord
-          </button>
-        </div>
-
-        <div>
-          <p className="text-sm text-gray-500">Point relais</p>
-          <h1 className="text-3xl font-bold text-gray-900">
-            {selectedPoint.name}
-          </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            {selectedPoint.address}, {selectedPoint.city} —{" "}
-            {selectedPoint.region}
-          </p>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <p className="text-xs text-gray-500">Capacité utilisée</p>
-            <p className="text-2xl font-bold">
-              {selectedPoint.currentLoad}/{selectedPoint.capacity}
-            </p>
-            <CapacityBadge
-              currentLoad={selectedPoint.currentLoad}
-              capacity={selectedPoint.capacity}
-            />
-          </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <p className="text-xs text-gray-500">Colis en stock</p>
-            <p className="text-2xl font-bold">{atHub.length}</p>
-          </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <p className="text-xs text-gray-500">Revenus estimés</p>
-            <p className="text-lg font-bold text-orange-600">
-              {formatFcfa(estimatedRevenue)}
-            </p>
-          </div>
-        </div>
-        {activeView === "pricing" ? (
-          <section
-            id="pricing"
-            className="animate-in fade-in slide-in-from-bottom-4 duration-500"
-          >
-            <div className="rounded-3xl border border-orange-100 bg-white p-6 shadow-sm">
-              <h2 className="text-xl font-bold mb-4">
-                Paramètres de Facturation
-              </h2>
-              <div className="grid gap-6 sm:grid-cols-2">
-                <CustomInput
-                  label="Frais de garde / jour (FCFA)"
-                  value={pricing?.pricePerDay}
-                />
-                <CustomInput
-                  label="Délai gratuit (Jours)"
-                  type="number"
-                  value={pricing?.gracePeriodDays}
-                />
-                <CustomInput
-                  label="Pénalité de retard / jour (FCFA)"
-                  value={pricing?.penaltyPerDay}
-                />
-                <button
-                  className="sm:col-span-2 bg-orange-600 text-white py-3 rounded-xl font-bold"
-                  onClick={handleSavePricing}
-                >
-                  Enregistrer la politique
-                </button>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => openModal("deposit")}
-                className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
-              >
-                <ScanLine className="h-4 w-4" />
-                Scanner dépôt
-              </button>
-              <button
-                type="button"
-                onClick={() => openModal("pickup")}
-                disabled={atHub.length === 0}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
-              >
-                <Package className="h-4 w-4" />
-                Scanner retrait
-              </button>
-            </div>
-
-            <section id="stock">
-              <h2 className="mb-3 font-semibold">Inventaire colis</h2>
-              {loadingPointData ? (
-                <div className="space-y-3">
-                  <div className="h-64 animate-pulse rounded-2xl bg-gray-200" />
-                </div>
-              ) : (
-                <ParcelInventoryTable
-                  parcels={parcels}
-                  onDeposit={(p) => openModal("deposit", p)}
-                  onPickup={(p) => openModal("pickup", p)}
-                />
-              )}
-            </section>
-          </>
-        )}
-        <section id="history">
-          <h2 className="mb-3 flex items-center gap-2 font-semibold">
-            <Bell className="h-4 w-4" />
-            Notifications
-          </h2>
-          <div className="space-y-2">
-            {notifications.length === 0 ? (
-              <p className="text-sm text-gray-500">Aucune notification.</p>
-            ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={`rounded-xl border p-3 text-sm ${
-                    n.read
-                      ? "border-gray-100 bg-white text-gray-500"
-                      : "border-orange-200 bg-orange-50"
-                  }`}
-                >
-                  <p className="font-medium">{n.message}</p>
-                  <p className="text-xs text-gray-400">{n.trackingNumber}</p>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        {relayPointId && (
-          <HandoverModal
-            parcel={modalParcel}
-            mode={modalMode}
-            relayPointId={relayPointId}
-            onClose={() => {
-              setModalParcel(null);
-              setModalMode(null);
-            }}
-            onSuccess={loadPointData}
-          />
-        )}
-      </div>
-    );
+      toast({ title: t("manager.toggle.failed"), description: errorText(e), variant: "destructive" });
+    } finally { setToggling(false); }
   }
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
-      <div className="rounded-3xl border border-gray-200 bg-white p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm uppercase tracking-[0.3em] text-orange-600">
-              Espace propriétaire
-            </p>
-            <h1 className="text-3xl font-bold text-gray-900">
-              {owner.fullName}
-            </h1>
-            <p className="mt-2 text-sm text-gray-600">
-              Téléphone : {owner.phone}
-            </p>
-            <p className="mt-1 text-sm text-gray-500">
-              {owner.relayPoints.length} point(s) relais associés
-            </p>
-          </div>
-          <Link
-            href="/relay-points/postuler?skipManager=1&returnTo=/rp-manager"
-            className="inline-flex items-center gap-2 rounded-3xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white hover:bg-orange-700"
-          >
-            <MapPin className="h-4 w-4" />
-            Demander un nouveau point relais
-          </Link>
-        </div>
-      </div>
+    <motion.div key={point.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease: EASE }}>
+      <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink"><ArrowLeft size={15} aria-hidden />{t("manager.back")}</button>
+      <PageHeader
+        eyebrow={<span className="inline-flex items-center gap-2"><Tag className="normal-case tracking-normal">{t(`apply.type.${point.type}`)}</Tag>{current && <Tag tone="info" className="normal-case tracking-normal">{t("manager.point.current")}</Tag>}</span>}
+        title={point.name}
+        description={[point.address, point.city].filter(Boolean).join(", ")}
+        actions={
+          <>
+            <RelayStatusBadge status={point.status} />
+            {approved && (
+              <Button variant="outline" onClick={toggle} loading={toggling}>{paused ? <Play /> : <Pause />}{paused ? t("manager.toggle.reopen") : t("manager.toggle.pause")}</Button>
+            )}
+          </>
+        }
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
-          <p className="text-xs text-gray-500">Points relais</p>
-          <p className="text-2xl font-bold">{owner.relayPoints.length}</p>
+      {!approved && (
+        <div className="mb-6">
+          <Notice tone={point.status === RelayPointStatusBackend.PENDING ? "info" : "warn"} title={t(`manager.state.${point.status}.title`)}>{t(`manager.state.${point.status}.text`)}</Notice>
         </div>
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
-          <p className="text-xs text-gray-500">Capacité totale</p>
-          <p className="text-2xl font-bold">
-            {totalLoad}/{totalCapacity}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
-          <p className="text-xs text-gray-500">Points relais actifs</p>
-          <p className="text-2xl font-bold">
-            {
-              owner.relayPoints.filter(
-                (rp) => rp.status === RelayPointStatusBackend.APPROVED,
-              ).length
-            }
-          </p>
-        </div>
-      </div>
+      )}
+      {approved && paused && <div className="mb-6"><Notice tone="warn" title={t("manager.paused.title")}>{t("manager.paused.text")}</Notice></div>}
 
-      <section>
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">
-              Vos points relais
-            </h2>
-            <p className="text-sm text-gray-500">
-              Cliquez sur un point relais pour consulter son tableau de bord.
-            </p>
-          </div>
-        </div>
+      <StatRow>
+        <Stat index={0} label={t("manager.stat.stock")} value={parcels.data ? atHub.length : "—"} hint={t("manager.stat.stock_hint")} accent />
+        <Stat index={1} label={t("manager.stat.places")} value={point.freePlaces ?? (point.capacity ? Math.max(point.capacity - point.currentLoad, 0) : "—")} hint={point.capacity ? t("relay.occupancy.count", { used: point.currentLoad, total: point.capacity }) : t("relay.occupancy.unknown")} />
+        <Stat index={2} label={t("manager.stat.expected")} value={expected.data ? expected.data.length : "—"} hint={t("manager.stat.expected_hint")} />
+        <div className="px-5 py-4"><p className="text-[12px] font-medium uppercase tracking-[0.1em] text-faint">{t("manager.stat.fill")}</p><Occupancy currentLoad={point.currentLoad} capacity={point.capacity} className="mt-4" /></div>
+      </StatRow>
 
-        {owner.relayPoints.length === 0 ? (
-          <div className="rounded-3xl border border-gray-200 bg-orange-50 p-6 text-sm text-gray-600">
-            Aucun point relais n'est encore lié à ce compte.
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {owner.relayPoints.map((point) => (
-              <button
-                key={point.id}
-                type="button"
-                onClick={() => setSelectedPointId(point.id)}
-                className="w-full text-left rounded-3xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-orange-300 hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-900">
-                      {point.name}
-                    </h3>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {point.address}, {point.city}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">
-                    {point.status === RelayPointStatusBackend.APPROVED
-                      ? "Actif"
-                      : point.status === RelayPointStatusBackend.SUSPENDED
-                        ? "Suspendu"
-                        : "En attente"}
-                  </span>
-                </div>
-                <div className="mt-4 grid gap-3 text-sm text-gray-600">
-                  <div className="flex justify-between">
-                    <span>Capacité</span>
-                    <span>
-                      {point.currentLoad}/{point.capacity}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Frais</span>
-                    <span>{formatFcfa(point.handlingFee)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Type</span>
-                    <span>{point.type}</span>
-                  </div>
-                </div>
-              </button>
-            ))}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label={t("manager.title")} className="relative flex flex-wrap gap-1 rounded-xl border border-line bg-sunken p-1">
+          {MANAGER_VIEWS.map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => onView(v)} className={cn("relative rounded-lg px-3.5 py-1.5 text-[13.5px] font-medium transition-colors", view === v ? "text-ink" : "text-mute hover:text-ink")}>
+              {view === v && <motion.span layoutId="point-tab" className="absolute inset-0 rounded-lg border border-line bg-panel shadow-sm" transition={{ type: "spring", stiffness: 400, damping: 34 }} />}
+              <span className="relative">{t(`manager.nav.${v}`)}</span>
+            </button>
+          ))}
+        </div>
+        {approved && (
+          <div className="flex gap-2">
+            <Button onClick={() => setModal({ mode: "deposit" })}><ScanLine />{t("manager.action.deposit")}</Button>
+            <Button variant="outline" onClick={() => setModal({ mode: "pickup" })} disabled={atHub.length === 0}><KeyRound />{t("manager.action.pickup")}</Button>
           </div>
         )}
-      </section>
+      </div>
+
+      <div className="mt-4">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={view} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25, ease: EASE }}>
+            {view === "stock" && (
+              <Panel title={t("manager.stock.title")} description={t("manager.stock.text")} flush>
+                {!approved ? <EmptyState icon={<Store size={20} aria-hidden />} title={t("manager.stock.not_yet")}>{t("manager.stock.not_yet_text")}</EmptyState> : (
+                  <AsyncBlock query={parcels} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
+                    {(list) => <ParcelTable parcels={list} onDeposit={() => setModal({ mode: "deposit" })} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} />}
+                  </AsyncBlock>
+                )}
+              </Panel>
+            )}
+            {view === "unretrieved" && (
+              <Panel title={t("unretrieved.title")} description={t("unretrieved.text")} flush>
+                {!approved ? <EmptyState icon={<Store size={20} aria-hidden />} title={t("manager.stock.not_yet")}>{t("manager.stock.not_yet_text")}</EmptyState> : (
+                  <AsyncBlock query={parcels} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
+                    {(list) => <UnretrievedParcels parcels={list} pricing={pricing.data ?? null} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} />}
+                  </AsyncBlock>
+                )}
+              </Panel>
+            )}
+            {view === "shipments" && (
+              <ShipmentsPanel point={point} enabled={approved} epoch={epoch} onChanged={onChanged} />
+            )}
+            {view === "fleet" && (
+              <FleetPanel point={point} enabled={approved} epoch={epoch} onSwitched={onChanged} />
+            )}
+            {view === "expected" && (
+              <Panel title={t("manager.expected.title")} description={t("manager.expected.text")} flush>
+                {expected.error && needsCurrent(expected.error) ? <NotCurrent point={point} onSwitched={onChanged} /> : (
+                  <AsyncBlock query={expected} skeleton={<div className="p-5"><SkeletonLines lines={3} /></div>}>{(list) => <ExpectedParcels items={list} />}</AsyncBlock>
+                )}
+              </Panel>
+            )}
+            {view === "hours" && (
+              hours.error && needsCurrent(hours.error) ? <Panel title={t("manager.hours.title")} flush><NotCurrent point={point} onSwitched={onChanged} /></Panel> : (
+                <AsyncBlock query={hours} skeleton={<SkeletonLines lines={6} />}>{(list) => <HoursEditor pointId={point.id} initial={list} />}</AsyncBlock>
+              )
+            )}
+            {view === "pricing" && (
+              <AsyncBlock query={pricing} skeleton={<SkeletonLines lines={4} />}>{(policy) => <PricingForm pointId={point.id} initial={policy} />}</AsyncBlock>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      <HandoverDialog mode={modal?.mode ?? null} trackingNumber={modal?.tracking} relayPointId={point.id} onClose={() => setModal(null)} onDone={() => { parcels.reload(); onChanged(); }} />
+    </motion.div>
+  );
+}
+
+export default function ManagerPage() {
+  const t = useT();
+  const [epoch, setEpoch] = useState(0);
+  const me = useQuery(getMe, [epoch]);
+  const [pointId, setPointId] = useState<string | null>(null);
+  const [view, setView] = useState<ManagerView>("stock");
+
+  // Le fragment d'adresse (#stock, #expected…) choisit la vue ; la barre latérale y renvoie.
+  useEffect(() => {
+    const read = () => { const h = window.location.hash.replace("#", ""); if (isView(h)) { setView(h); setPointId((p) => p ?? "auto"); } };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
+  const points = me.data?.relayPoints ?? [];
+  const resolvedId = pointId === "auto" ? me.data?.currentRelayPointId ?? points[0]?.id ?? null : pointId;
+  const selected = points.find((p) => p.id === resolvedId) ?? null;
+  const pick = useCallback((id: string | null) => { setPointId(id); if (!id && window.location.hash) history.replaceState(null, "", window.location.pathname); }, []);
+  const changeView = (v: ManagerView) => { setView(v); history.replaceState(null, "", `#${v}`); };
+  const reload = () => { setEpoch((e) => e + 1); };
+
+  const totals = useMemo(() => ({
+    used: points.reduce((s, p) => s + p.currentLoad, 0),
+    cap: points.reduce((s, p) => s + p.capacity, 0),
+    active: points.filter((p) => p.status === RelayPointStatusBackend.APPROVED && p.isActive !== false).length,
+  }), [points]);
+
+  return (
+    <div className="p-4 sm:p-8">
+      <AnimatePresence mode="wait" initial={false}>
+        {selected ? (
+          <PointDashboard key={selected.id} point={selected} current={selected.id === me.data?.currentRelayPointId} view={view} onView={changeView} onBack={() => pick(null)} epoch={epoch} onChanged={reload} />
+        ) : (
+          <motion.div key="overview" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.3, ease: EASE }}>
+            <PageHeader
+              eyebrow={t("manager.eyebrow")}
+              title={me.data?.fullName || t("manager.title")}
+              description={t("manager.intro")}
+              actions={<Link href="/relay-points/postuler" className={cn(buttonVariants({ variant: points.length ? "outline" : "default" }))}><Plus />{points.length ? t("manager.new_point") : t("manager.apply")}</Link>}
+            />
+            {me.data === undefined ? (
+              me.error ? <ErrorState error={me.error} onRetry={me.reload} retrying={me.loading} /> : <SkeletonCards count={3} />
+            ) : points.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line bg-panel">
+                <EmptyState icon={<Inbox size={20} aria-hidden />} title={t("manager.empty.title")} action={<Link href="/relay-points/postuler" className={buttonVariants()}><Plus />{t("manager.apply")}</Link>}>{t("manager.empty.text")}</EmptyState>
+              </div>
+            ) : (
+              <>
+                <StatRow>
+                  <Stat index={0} label={t("manager.overview.points")} value={points.length} accent />
+                  <Stat index={1} label={t("manager.overview.active")} value={totals.active} hint={t("manager.overview.active_hint")} />
+                  <Stat index={2} label={t("manager.overview.capacity")} value={totals.cap ? `${totals.used}/${totals.cap}` : "—"} hint={t("manager.overview.capacity_hint")} />
+                  <Stat index={3} label={t("manager.overview.pending")} value={points.filter((p) => p.status === RelayPointStatusBackend.PENDING).length} hint={t("manager.overview.pending_hint")} />
+                </StatRow>
+                <h2 className="mb-3 mt-8 text-[14.5px] font-semibold text-ink">{t("manager.points")}</h2>
+                <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {points.map((p) => (
+                    <StaggerItem key={p.id}><PointCard point={p} current={p.id === me.data?.currentRelayPointId} onOpen={() => pick(p.id)} /></StaggerItem>
+                  ))}
+                </Stagger>
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

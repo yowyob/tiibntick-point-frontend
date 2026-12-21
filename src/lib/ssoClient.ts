@@ -10,7 +10,7 @@ export function ssoStartUrl(opts: { prompt?: "login" | "create"; next?: string }
   return `/api/auth/sso/start${s ? `?${s}` : ""}`;
 }
 
-/** true = connexion unifiée configurée (le formulaire de mot de passe est alors fermé), false = ancien formulaire, null = inconnu. */
+/** true = connexion Yowyob One ID configurée, false = non configurée (connexion indisponible), null = pas encore connu. */
 export function useSsoEnabled(): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -27,6 +27,26 @@ export function useSsoEnabled(): boolean | null {
 }
 
 /** Message de l'erreur renvoyée par le serveur (code SSO) ou par le portail. */
+export function ssoErrorKey(code: string | null | undefined): string {
+  switch (code) {
+    case "login_expired":
+    case "invalid_state":
+      return "sso.error.expired";
+    case "invalid_grant":
+      return "sso.error.code_used";
+    case "access_denied":
+      return "sso.error.denied";
+    case "sso-indisponible":
+    case "sso_indisponible":
+      return "sso.error.unavailable";
+    case "invalid_client":
+    case "invalid_request":
+      return "sso.error.not_declared";
+    default:
+      return "sso.error.default";
+  }
+}
+
 export function ssoErrorMessage(code: string | null | undefined): string {
   switch (code) {
     case "login_expired":
@@ -47,9 +67,13 @@ export function ssoErrorMessage(code: string | null | undefined): string {
   }
 }
 
-/** Où envoyer une session fraîchement ouverte : l'espace qui correspond à son type de compte. */
-export function homePathForUser(userType: string | undefined): string {
-  if (userType === "ADMIN") return "/admin";
-  if (userType === "LIVREUR") return "/livreur";
-  return "/client";
+/**
+ * Où envoyer une session fraîchement ouverte. POINT n'a qu'un espace : celui du gestionnaire de point relais (un compte sans
+ * point relais y trouve l'invitation à candidater). Ce n'est plus le /admin, /livreur ou /client repris du Go.
+ */
+export function homePathForUser(_userType?: string): string {
+  return "/rp-manager";
 }
+
+/** URL de « Changer de compte » : One ID redemande la connexion et propose les comptes déjà utilisés sur l'appareil. */
+export const SWITCH_ACCOUNT_URL = "/api/auth/sso/start?prompt=login&next=%2Frp-manager";

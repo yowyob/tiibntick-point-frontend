@@ -1,17 +1,25 @@
 import type { Metadata } from 'next'
 //import { Analytics } from '@vercel/analytics/next'
 import '@/app/globals.css'
+import { Instrument_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google'
+import { MotionProvider } from '@/components/motion/primitives'
+import { SlowLoader } from '@/components/ui/slow-loader'
+
+// Polices de la console TiiBnTick (les mêmes que Go et Entry), auto-hébergées au build : aucun appel à Google à l'exécution.
+const sans = Instrument_Sans({ subsets: ['latin'], variable: '--font-sans-ui', display: 'swap' })
+const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--font-serif-ui', display: 'swap' })
+const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono-ui', display: 'swap' })
 import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/context/AuthContext'
-import { NotificationProvider } from '@/context/NotificationContext'
 import { cookies } from 'next/headers'
 import ThemeCookieSync from '@/components/theme-cookie-sync'
 import { Toaster } from '@/components/ui/toaster'
-import LocationTracker from '@/components/LocationTracker'
+import { I18nProvider } from '@/context/I18nContext'
+import { requestLanguage, serverTranslator } from '@/i18n/server'
 
-export const metadata: Metadata = {
-  title: 'TiiBnTick',
-  description: 'Plateforme intelligente de gestion et livraison',
+export function generateMetadata(): Metadata {
+  const t = serverTranslator()
+  return { title: t('meta.title'), description: t('meta.description') }
 }
 
 export default async function RootLayout({
@@ -35,19 +43,23 @@ export default async function RootLayout({
     themeCookie = 'light';
   }
 
+  const language = requestLanguage()
+
   return (
-    <html lang="en" suppressHydrationWarning className={themeCookie === 'dark' ? 'dark' : 'light'} style={{ colorScheme: themeCookie as any }}>
+    <html lang={language} suppressHydrationWarning className={`${sans.variable} ${serif.variable} ${mono.variable} ${themeCookie === 'dark' ? 'dark' : 'light'}`} style={{ colorScheme: themeCookie as any }}>
       <body className={`font-sans antialiased`}>
         <ThemeProvider attribute="class">
-          <AuthProvider>
-            <NotificationProvider>
-              <LocationTracker />
-              {children}
-              {/* Client component that keeps the cookie in sync when theme changes */}
-              <ThemeCookieSync />
-              <Toaster />
-            </NotificationProvider>
-          </AuthProvider>
+          <MotionProvider>
+            <AuthProvider>
+              <I18nProvider initialLanguage={language}>
+                {children}
+                {/* Client component that keeps the cookie in sync when theme changes */}
+                <ThemeCookieSync />
+                <Toaster />
+                <SlowLoader />
+              </I18nProvider>
+            </AuthProvider>
+          </MotionProvider>
         </ThemeProvider>
         {/* <Analytics /> */}
       </body>

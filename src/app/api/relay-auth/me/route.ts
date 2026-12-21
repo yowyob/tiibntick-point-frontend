@@ -1,61 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { verifyRelayToken } from "@/lib/jwt";
-import { getRelayPointById, findRelayPointManager } from "@/lib/relayData";
-import { coreFetch } from "@/lib/bff/coreBackend";
+import { coreFetch, forwardedAuth } from "@/lib/bff/coreBackend";
+import { managerSpace } from "@/lib/bff/mine";
 
-/** Le gestionnaire avec ses points relais, tels que le magasin les connaît. */
-function managerPayload(manager: { id: string; fullName: string; phone: string; email: string; managedRelayPointIds?: string[] }) {
-  const managedRelayPointIds = manager.managedRelayPointIds || [];
-  return {
-    id: manager.id,
-    fullName: manager.fullName,
-    phone: manager.phone,
-    email: manager.email,
-    managedRelayPointIds,
-    relayPoints: managedRelayPointIds.map(getRelayPointById).filter(Boolean),
-  };
-}
+/**
+ * Le gestionnaire connecté et ses points relais, lus dans le Core (D-225) : la personne est reconnue par sa session
+ * Yowyob One ID (le Core vérifie le jeton), jamais par un jeton lu tel quel ni par un magasin de ce serveur.
+ *   relayPoints            tous ses points (un réseau par propriétaire, une antenne Kernel par point)
+ *   currentRelayPointId    celui sur lequel travaillent `/mine/**` (l'antenne du jeton, sinon le plus récent)
+ * Un compte valide sans point relais donne un espace vide, pas une erreur : il peut candidater.
+ */
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const token = cookies().get("relay_auth_token")?.value;
-  if (token) {
-    try {
-      const payload = await verifyRelayToken(token);
-      // Fetch the manager's current state from the store instead of using the token snapshot
-      // This ensures newly approved relay points (linked after login) are returned immediately
-      const manager = findRelayPointManager({ phone: payload.phone });
-      if (!manager) {
-        return NextResponse.json({ success: false, error: "Gestionnaire non trouvé" }, { status: 401 });
-      }
-      return NextResponse.json({ success: true, data: managerPayload(manager) });
-    } catch {
-      return NextResponse.json({ success: false, error: "Token invalide" }, { status: 401 });
-    }
+  const authorization = forwardedAuth(request);
+  if (!authorization) {
+    return NextResponse.json({ success: false, error: "Non authentifié" }, { status: 401 });
   }
-
-  // Session ouverte par Yowyob One ID (SSO) : l'identité vient du Core, qui vérifie le jeton — jamais du jeton lu tel quel.
-  const authorization = request.headers.get("authorization");
-  if (authorization) {
-    try {
-      const me = await coreFetch<{ id: string; firstName?: string; lastName?: string; email?: string; phone?: string }>("/api/auth/me", { authorization });
-      const known = findRelayPointManager({ email: me.email, phone: me.phone });
-      if (known) return NextResponse.json({ success: true, data: managerPayload(known) });
-      // Compte Yowyob valide, mais encore lié à aucun point relais : un espace vide, pas une erreur.
-      return NextResponse.json({
-        success: true,
-        data: managerPayload({
-          id: me.id,
-          fullName: [me.firstName, me.lastName].filter(Boolean).join(" ") || me.email || "",
-          phone: me.phone ?? "",
-          email: me.email ?? "",
-          managedRelayPointIds: [],
-        }),
-      });
-    } catch {
+  try {
+    const me = await coreFetch<{ id: string; firstName?: string; lastName?: string; email?: string; phone?: string }>("/api/auth/me", {
+      authorization,
+    });
+    const { relayPoints, currentRelayPointId } = await managerSpace(authorization);
+    return NextResponse.json({
+      success: true,
+      data: {
+        id: me.id,
+        fullName: [me.firstName, me.lastName].filter(Boolean).join(" ") || me.email || "",
+        phone: me.phone ?? "",
+        email: me.email ?? "",
+        managedRelayPointIds: relayPoints.map((p) => p.id),
+        relayPoints,
+        currentRelayPointId,
+      },
+    });
+  } catch (error) {
+    const status = (error as { status?: number })?.status;
+    // 401/403 : session refusée par le Core. Autre échec : le Core est indisponible, ce n'est pas une déconnexion.
+    if (status === 401 || status === 403) {
       return NextResponse.json({ success: false, error: "Session invalide" }, { status: 401 });
     }
+    return NextResponse.json({ success: false, error: "Service indisponible" }, { status: 503 });
   }
-
-  return NextResponse.json({ success: false, error: "Non authentifié" }, { status: 401 });
 }

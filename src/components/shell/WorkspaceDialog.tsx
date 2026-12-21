@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SESSION_UPDATED_EVENT, USER_STORAGE_KEY, useAuth, type User } from "@/context/AuthContext";
+import { useT } from "@/context/I18nContext";
 import { freshAccessToken } from "@/lib/sessionRefresh";
 import { homePathForUser } from "@/lib/ssoClient";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ const PORTAL = "/api/auth/sso/start?prompt=select_account";
 /** Changer d'organisation ou d'agence sans se reconnecter : de nouveaux jetons, puis l'application est rechargée. */
 export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
   const { login } = useAuth();
+  const t = useT();
   const [data, setData] = useState<{ contexts: Context[]; unsupported?: boolean }>();
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
@@ -32,7 +34,7 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
 
   async function token(): Promise<string> {
     const fresh = await freshAccessToken();
-    if (!fresh) throw new Error("Session expirée : reconnectez-vous.");
+    if (!fresh) throw new Error(t("workspace.session_expired"));
     return fresh;
   }
 
@@ -41,7 +43,7 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
     try {
       const res = await fetch("/api/auth/sso/contexts", { headers: { Authorization: `Bearer ${await token()}` }, cache: "no-store" });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message || "Impossible de lister vos organisations.");
+      if (!res.ok) throw new Error(body.message || t("workspace.list_error"));
       setData(body);
     } catch (err) {
       setLoadError((err as Error).message);
@@ -63,13 +65,13 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
         cache: "no-store",
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message || "Changement impossible. Vous restez dans le contexte actuel.");
+      if (!res.ok) throw new Error(body.message || t("workspace.switch_error"));
       if (body.next) {
         window.location.assign(body.next);
         return;
       }
       const session = body.session as User | undefined;
-      if (!session?.token) throw new Error("Changement impossible. Vous restez dans le contexte actuel.");
+      if (!session?.token) throw new Error(t("workspace.switch_error"));
       login(session);
       window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(session));
       window.dispatchEvent(new Event(SESSION_UPDATED_EVENT));
@@ -85,42 +87,42 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Changer d&apos;organisation</DialogTitle>
-          <DialogDescription>Sans vous reconnecter. L&apos;application est rechargée dans le contexte choisi.</DialogDescription>
+          <DialogTitle>{t("launcher.switch_org")}</DialogTitle>
+          <DialogDescription>{t("workspace.description")}</DialogDescription>
         </DialogHeader>
         {error && (
-          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+          <p role="alert" className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2.5 text-sm text-bad">
             {error}
           </p>
         )}
         {loadError ? (
-          <div className="text-sm text-gray-600">
+          <div className="text-sm text-mute">
             <p>{loadError}</p>
-            <button type="button" onClick={() => void load()} className="mt-2 font-medium text-orange-600 hover:underline">
-              Réessayer
+            <button type="button" onClick={() => void load()} className="mt-2 font-medium text-accent-strong hover:underline">
+              {t("common.retry")}
             </button>
           </div>
         ) : !data ? (
-          <p role="status" className="flex items-center gap-2 py-4 text-sm text-gray-400">
-            <Loader2 className="h-4 w-4 animate-spin" /> Chargement…
+          <p role="status" className="flex items-center gap-2 py-4 text-sm text-faint">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {t("common.loading")}
           </p>
         ) : data.unsupported ? (
-          <p className="text-sm text-gray-600">Le changement n&apos;est pas encore possible ici : passez par Yowyob One ID.</p>
+          <p className="text-sm text-mute">{t("workspace.unsupported")}</p>
         ) : data.contexts.length === 0 ? (
-          <p className="text-sm text-gray-600">Votre compte n&apos;est rattaché à aucune organisation.</p>
+          <p className="text-sm text-mute">{t("workspace.none")}</p>
         ) : (
           <ul className="space-y-2">
             {data.contexts.map((c) => {
               const base = `${c.tenantId}:${c.organizationId}`;
               const choices = [
-                ...(c.organizationWide || c.agencies.length === 0 ? [{ id: null as string | null, label: c.agencies.length ? "Toute l'organisation" : "Ouvrir" }] : []),
+                ...(c.organizationWide || c.agencies.length === 0 ? [{ id: null as string | null, label: c.agencies.length ? t("workspace.whole_org") : t("workspace.open") }] : []),
                 ...c.agencies.map((a) => ({ id: a.agencyId as string | null, label: a.name || a.code || a.agencyId.slice(0, 8) })),
               ];
               return (
-                <li key={base} className={cn("rounded-xl border px-4 py-3", c.current ? "border-orange-400" : "border-gray-200", !c.eligible && "opacity-60")}>
-                  <p className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-gray-900">
-                    {c.organizationName || c.organizationCode || "Espace sans organisation"}
-                    {c.current && <span className="text-xs text-orange-600">Contexte actuel</span>}
+                <li key={base} className={cn("rounded-xl border px-4 py-3", c.current ? "border-accent" : "border-line", !c.eligible && "opacity-60")}>
+                  <p className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-ink">
+                    {c.organizationName || c.organizationCode || t("workspace.no_org_name")}
+                    {c.current && <span className="text-xs text-accent-strong">{t("workspace.current")}</span>}
                   </p>
                   {c.eligible ? (
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -133,23 +135,23 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
                             disabled={!!busy}
                             aria-busy={busy === key}
                             onClick={() => void choose(c, choice.id, key)}
-                            className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-800 transition-colors hover:bg-orange-50 disabled:opacity-50"
+                            className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-colors hover:bg-accent-soft disabled:opacity-50"
                           >
-                            {busy === key ? "Changement…" : choice.label}
+                            {busy === key ? t("workspace.switching") : choice.label}
                           </button>
                         );
                       })}
                     </div>
                   ) : (
-                    <p className="mt-1 text-xs text-gray-500">{c.reason || "Cette organisation n'ouvre pas cette application."}</p>
+                    <p className="mt-1 text-xs text-mute">{c.reason || t("workspace.not_eligible")}</p>
                   )}
                 </li>
               );
             })}
           </ul>
         )}
-        <a href={PORTAL} className="justify-self-end text-sm font-medium text-gray-900 underline underline-offset-4">
-          Choisir sur Yowyob One ID
+        <a href={PORTAL} className="justify-self-end text-sm font-medium text-ink underline underline-offset-4">
+          {t("workspace.portal")}
         </a>
       </DialogContent>
     </Dialog>

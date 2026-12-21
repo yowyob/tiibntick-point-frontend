@@ -27,6 +27,12 @@ export interface GofpRelayPointDTO {
   storageDimensionUnit?: "m" | "cm" | "mm" | "in";
   postalAddressId?: string;
   physicalAccessAddressId?: string;
+  /** Kernel (D-225) : réseau du propriétaire et antenne de ce point. */
+  kernelOrganizationId?: string;
+  kernelAgencyId?: string;
+  parcelCapacity?: number;
+  parcelsHeld?: number;
+  freePlaces?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -90,9 +96,15 @@ export async function toRelayPoint(
     longitude: coords?.longitude ?? 0,
     freelancerId: dto.coreFreelancerId,
     openingHours: [],
-    capacity: 0,
-    currentLoad: dto.depositsUsed ?? 0,
+    // La capacité vient du point du Core : places occupées + libres quand il les connaît, sinon celle déclarée.
+    capacity:
+      dto.parcelsHeld != null && dto.freePlaces != null ? dto.parcelsHeld + dto.freePlaces : dto.parcelCapacity ?? 0,
+    currentLoad: dto.parcelsHeld ?? dto.depositsUsed ?? 0,
     handlingFee: 0,
+    kernelOrganizationId: dto.kernelOrganizationId,
+    kernelAgencyId: dto.kernelAgencyId,
+    isActive: dto.isActive,
+    freePlaces: dto.freePlaces,
     status: dto.status,
     storageLength: dto.storageLength,
     storageWidth: dto.storageWidth,

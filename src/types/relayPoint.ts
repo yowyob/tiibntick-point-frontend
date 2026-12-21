@@ -16,7 +16,8 @@ export interface RelayPointManager {
   fullName: string;
   phone: string;
   email: string;
-  password: string;
+  /** Seulement pour l'ancien magasin de démonstration (connexion sans SSO) ; jamais demandé dans les candidatures. */
+  password?: string;
   nationalId: string; // Added: For backend Freelancer creation
   nui: string; // Added: For backend Freelancer creation
   managedRelayPointIds: string[];
@@ -57,6 +58,16 @@ export interface RelayPoint {
   storageWidth?: number;
   storageHeight?: number;
   storageDimensionUnit?: "cm" | "m";
+
+  /** Kernel (D-225) : réseau du propriétaire (organisation) et antenne de ce point (agence) ; absents tant que non approuvé. */
+  kernelOrganizationId?: string;
+  kernelAgencyId?: string;
+  /** Le propriétaire l'a mis en pause (ou ouvert) ; un point en pause n'est pas proposé aux expéditeurs. */
+  isActive?: boolean;
+  /** Places libres lues sur le point du Core (absent : inconnu). */
+  freePlaces?: number;
+  /** Distance à vol d'oiseau depuis la position de recherche (liste « proches » seulement). */
+  distanceKm?: number;
 }
 
 // NEW: Interface for Relay Point Pricing Policy (maps to backend RelayPointPricingPolicy.java)
@@ -101,6 +112,10 @@ export interface RelayParcelEntry {
   pickedUpAt?: string;
   maskedRecipientName: string;
   maskedRecipientPhone: string;
+  /** Frais de garde et pénalité accumulés selon le Core, quand il les donne. */
+  storageFee?: number;
+  penaltyFee?: number;
+  currency?: string;
 }
 
 export interface HandoverEvent {
@@ -155,7 +170,6 @@ export interface RelayPointApplication {
     lastName: string;
     phone: string;
     email: string;
-    password: string;
     nationalId?: string; // Added for freelancer creation alignment
     nui?: string; // Added for freelancer creation alignment
   };

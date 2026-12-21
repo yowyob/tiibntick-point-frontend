@@ -1,12 +1,14 @@
+"use client";
+
+import { motion } from "framer-motion";
 import Link from "next/link";
-import { MapPin, Clock } from "lucide-react";
+import { ArrowUpRight, MapPin, Navigation } from "lucide-react";
 import type { RelayPointSearchResult } from "@/types/relayPoint";
-import {
-  RELAY_POINT_TYPE_LABELS,
-  DAY_LABELS,
-} from "@/types/relayPoint";
-import { formatFcfa } from "@/lib/utils";
-import { CapacityBadge, RelayStatusBadge } from "./RelayStatusBadge";
+import { Spotlight } from "@/components/motion/primitives";
+import { Tag } from "@/components/ui/status";
+import { useT } from "@/context/I18nContext";
+import { cn } from "@/lib/utils";
+import { CapacityBadge, Occupancy } from "./RelayStatusBadge";
 
 interface RelayPointCardProps {
   point: RelayPointSearchResult;
@@ -14,79 +16,43 @@ interface RelayPointCardProps {
   onSelect?: (id: string) => void;
 }
 
-export default function RelayPointCard({
-  point,
-  selected,
-  onSelect,
-}: RelayPointCardProps) {
-  const today = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][
-    new Date().getDay()
-  ] as (typeof point.openingHours)[number]["day"];
-  const todayHours = point.openingHours.find((h) => h.day === today);
-
-  const content = (
-    <>
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div>
-          <h3 className="font-semibold text-gray-900">{point.name}</h3>
-          <p className="text-xs text-gray-500">
-            {RELAY_POINT_TYPE_LABELS[point.type]} · {point.distanceKm} km
+/** Un point relais en liste : nom, adresse, distance, place libre. Une carte, un lien vers sa fiche. */
+export default function RelayPointCard({ point, selected, onSelect }: RelayPointCardProps) {
+  const t = useT();
+  const body = (
+    <div className="p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="truncate text-[15.5px] font-semibold text-ink">{point.name}</h3>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-mute">
+            <Tag>{t(`apply.type.${point.type}`)}</Tag>
+            {point.distanceKm != null && (
+              <span className="inline-flex items-center gap-1 tnum"><Navigation size={12} aria-hidden />{t("relay.distance", { km: point.distanceKm.toFixed(1) })}</span>
+            )}
           </p>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <CapacityBadge
-            currentLoad={point.currentLoad}
-            capacity={point.capacity}
-          />
-          <RelayStatusBadge status={point.status} />
-        </div>
+        <CapacityBadge currentLoad={point.currentLoad} capacity={point.capacity} />
       </div>
-
-      <div className="space-y-1.5 text-sm text-gray-600">
-        <div className="flex items-start gap-2">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
-          <span>
-            {point.address}, {point.lieuDit} — {point.city}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 shrink-0 text-orange-500" />
-          <span>
-            {todayHours
-              ? `${DAY_LABELS[todayHours.day]} : ${todayHours.open} – ${todayHours.close}`
-              : "Horaires non disponibles"}
-          </span>
-        </div>
-        <p className="font-medium text-orange-600">
-          Frais : {formatFcfa(point.handlingFee)}
-        </p>
-        <p className="text-xs text-gray-400">
-          {point.currentLoad}/{point.capacity} colis
-        </p>
-      </div>
-    </>
+      <p className="mt-3 flex items-start gap-2 text-[13.5px] text-mute">
+        <MapPin size={15} className="mt-0.5 shrink-0 text-accent-strong" aria-hidden />
+        <span>{[point.address, point.city].filter(Boolean).join(", ") || t("relay.no_address")}</span>
+      </p>
+      {point.capacity > 0 && <Occupancy currentLoad={point.currentLoad} capacity={point.capacity} className="mt-3" />}
+      {!onSelect && (
+        <p className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-strong">{t("relay.open_sheet")}<ArrowUpRight size={13} aria-hidden /></p>
+      )}
+    </div>
   );
 
-  if (onSelect) {
-    return (
-      <button
-        type="button"
-        onClick={() => onSelect(point.id)}
-        className={`w-full rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-orange-300 hover:shadow-md ${
-          selected ? "border-orange-500 ring-2 ring-orange-200" : "border-gray-200"
-        }`}
-      >
-        {content}
-      </button>
-    );
-  }
-
   return (
-    <Link
-      href={`/relay-points/${point.id}`}
-      className="block rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:border-orange-300 hover:shadow-md"
-    >
-      {content}
-    </Link>
+    <motion.div layout initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.35 }}>
+      <Spotlight lift={3} className={cn(selected && "border-accent ring-2 ring-accent/25")}>
+        {onSelect ? (
+          <button type="button" onClick={() => onSelect(point.id)} aria-pressed={selected} className="block w-full text-left">{body}</button>
+        ) : (
+          <Link href={`/relay-points/${point.id}`} className="block">{body}</Link>
+        )}
+      </Spotlight>
+    </motion.div>
   );
 }

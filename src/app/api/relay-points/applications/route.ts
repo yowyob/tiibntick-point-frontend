@@ -1,21 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { coreFetch, forwardedAuth } from "@/lib/bff/coreBackend";
+import { coreFetch, coreErrorResponse, forwardedAuth } from "@/lib/bff/coreBackend";
 import { RelayPointStatusBackend, type StoredRelayPointApplication } from "@/types/relayPoint";
 
-// Real backend: AdminRelayPointController (coreBackend/tnt-go-freelancer-point-back-core).
-// Was wired as soon as the controller stopped being a dead stub (2026-11-12,
-// see RemindContexte.md "AdminRelayPointController réparé") — NOT YET
-// DEPLOYED to https://tiibntick-core.yowyob.com at the time this route was
-// written, so it will 404/error until the fix ships. Requires an admin JWT
-// (RequirePermission gofp-admin:manage).
-//
-// RelayPointDetailsResponse has no `manager`/`type`/`country`/`region`/`city`
-// fields (only ownerFirstName/LastName/Email/Phone and an addressId) — those
-// are left blank below rather than fabricated. A real address lookup could
-// fill country/region/city later if the admin UI needs them.
+// Candidatures de points relais (usage des administrateurs ; l'outil d'administration vit dans l'application Entry).
+// Core : GET /api/v1/gofp/relay-point-profiles/by-status/{status} (réservé au personnel : le Core vérifie le jeton transmis).
 interface RelayPointDetailsDTO {
   id: string;
-  freelancerId: string | null;
+  coreFreelancerId?: string | null;
   ownerFirstName: string | null;
   ownerLastName: string | null;
   ownerEmail: string | null;
@@ -23,7 +14,7 @@ interface RelayPointDetailsDTO {
   name: string | null;
   status: string | null;
   isActive: boolean;
-  addressId: string | null;
+  parcelCapacity?: number | null;
   maxDeposits: number | null;
   createdAt: string | null;
 }
@@ -38,7 +29,6 @@ function toStoredApplication(dto: RelayPointDetailsDTO): StoredRelayPointApplica
       lastName: dto.ownerLastName ?? "",
       phone: dto.ownerPhone ?? "",
       email: dto.ownerEmail ?? "",
-      password: "",
     },
     businessName: dto.name ?? "",
     type: "shop",
@@ -49,25 +39,26 @@ function toStoredApplication(dto: RelayPointDetailsDTO): StoredRelayPointApplica
     lieuDit: "",
     latitude: 0,
     longitude: 0,
-    capacity: dto.maxDeposits ?? 0,
+    capacity: dto.parcelCapacity ?? dto.maxDeposits ?? 0,
     handlingFee: 0,
   };
 }
 
+const STATUSES = new Set(["PENDING", "APPROVED", "REJECTED", "SUSPENDED", "REVOKED"]);
+
 export async function GET(request: NextRequest) {
+  const authorization = forwardedAuth(request);
+  if (!authorization) {
+    return NextResponse.json({ success: false, error: "Connexion requise" }, { status: 401 });
+  }
+  const asked = (new URL(request.url).searchParams.get("status") ?? "PENDING").toUpperCase();
+  if (!STATUSES.has(asked)) {
+    return NextResponse.json({ success: false, error: "Statut inconnu" }, { status: 400 });
+  }
   try {
-    const { searchParams } = new URL(request.url);
-    const status = searchParams.get("status");
-    const authorization = forwardedAuth(request);
-
-    const path = status
-      ? `/api/v1/admin/tnt-go-freelancer/relay-points?status=${encodeURIComponent(status)}`
-      : "/api/v1/admin/tnt-go-freelancer/relay-points/pending";
-
-    const details = await coreFetch<RelayPointDetailsDTO[]>(path, { authorization });
+    const details = await coreFetch<RelayPointDetailsDTO[]>(`/api/v1/gofp/relay-point-profiles/by-status/${asked}`, { authorization });
     return NextResponse.json({ success: true, data: details.map(toStoredApplication) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Erreur interne";
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return coreErrorResponse(error);
   }
 }
