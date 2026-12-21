@@ -11,6 +11,7 @@ import { PlaceSearch } from '@/components/PlaceSearch'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ConsoleLink } from '@/components/shell/ConsoleLink'
 import { Notice, Panel } from '@/components/ui/layout'
 import { useAuth } from '@/context/AuthContext'
 import { useT } from '@/context/I18nContext'
@@ -135,6 +136,9 @@ export default function ApplyWizard() {
 
   return (
     <div>
+      {!user.agencyId && (
+        <div className="mb-6"><Notice tone="info" title={t('console.need.title')} action={<ConsoleLink />}>{t('console.need.text')}</Notice></div>
+      )}
       <ol className="mb-6 grid grid-cols-4 gap-2" aria-label={t('apply.steps')}>
         {STEPS.map((s, i) => (
           <li key={s}>

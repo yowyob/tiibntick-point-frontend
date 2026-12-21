@@ -10,20 +10,27 @@ export function ssoStartUrl(opts: { prompt?: "login" | "create"; next?: string }
   return `/api/auth/sso/start${s ? `?${s}` : ""}`;
 }
 
-/** true = connexion Yowyob One ID configurée, false = non configurée (connexion indisponible), null = pas encore connu. */
-export function useSsoEnabled(): boolean | null {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+type SsoStatus = { enabled: boolean | null; consoleUrl: string | null };
+
+/** État de la connexion unifiée et adresse du portail Yowyob (espaces, organisations, agences). enabled null = pas encore connu. */
+export function useSsoStatus(): SsoStatus {
+  const [status, setStatus] = useState<SsoStatus>({ enabled: null, consoleUrl: null });
   useEffect(() => {
     let alive = true;
     fetch("/api/auth/sso/status", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { enabled: false }))
-      .then((d) => alive && setEnabled(d?.enabled === true))
-      .catch(() => alive && setEnabled(false));
+      .then((d) => alive && setStatus({ enabled: d?.enabled === true, consoleUrl: typeof d?.consoleUrl === "string" ? d.consoleUrl : null }))
+      .catch(() => alive && setStatus({ enabled: false, consoleUrl: null }));
     return () => {
       alive = false;
     };
   }, []);
-  return enabled;
+  return status;
+}
+
+/** true = connexion Yowyob One ID configurée, false = non configurée (connexion indisponible), null = pas encore connu. */
+export function useSsoEnabled(): boolean | null {
+  return useSsoStatus().enabled;
 }
 
 /** Message de l'erreur renvoyée par le serveur (code SSO) ou par le portail. */

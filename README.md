@@ -56,6 +56,13 @@ Tout passe par le BFF (`src/app/api/relay-points/[id]/…`), qui vérifie que le
 
 Limites connues : l'échéance de garde officielle d'un colis n'est pas exposée au point (la vue « Non retirés » s'appuie sur les jours gratuits) ; la liste des envois est celle du compte, une annonce ne pouvant pas être rattachée à un point précis ; le personnel du point (`/api/v1/relay-operators`) n'a pas d'écran.
 
+## Deux portails Yowyob
+
+- **`auth-dev.yowyob.com`** (`YOWAUTH_URL`) : l'authentification seulement (SSO, « Se connecter », « Changer de compte »).
+- **`dev.yowyob.com`** : espaces, organisations, agences et services abonnés. POINT y envoie l'utilisateur (nouvel onglet) quand son jeton n'a pas d'agence : page « Candidater », liste « Mes points » vide. Une fois créés, il les choisit avec « Changer d'organisation ».
+
+L'adresse du second portail est écrite dans le code (`DEFAULT_CONSOLE_URL`, `src/lib/server/sso/config.ts`) pour ne dépendre d'aucune variable du serveur ; `YOWYOB_CONSOLE_URL` la remplace si elle est définie.
+
 ## Design et langues
 
 Un seul jeu de couleurs et de composants pour toute la suite TiiBnTick (mêmes jetons que Go et Entry : `--paper`, `--ink`,

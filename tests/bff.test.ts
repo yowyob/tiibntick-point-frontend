@@ -274,3 +274,29 @@ describe("envois : seulement ceux du propriétaire du point", () => {
     expect((await bad.json()).code).toBe("PICKUP_CODE_INVALID");
   });
 });
+
+describe("portail Yowyob des espaces, organisations et agences", () => {
+  it("vaut dev.yowyob.com sans aucune variable, et se distingue du portail de connexion", async () => {
+    const { consoleUrl, DEFAULT_CONSOLE_URL } = await import("@/lib/server/sso/config");
+    delete process.env.YOWYOB_CONSOLE_URL;
+    expect(consoleUrl()).toBe("https://dev.yowyob.com");
+    expect(DEFAULT_CONSOLE_URL).not.toContain("auth-dev");
+  });
+
+  it("la variable la remplace si elle est une adresse http(s) ; sinon l'adresse par défaut reste", async () => {
+    const { consoleUrl } = await import("@/lib/server/sso/config");
+    process.env.YOWYOB_CONSOLE_URL = "https://console.exemple.org/";
+    expect(consoleUrl()).toBe("https://console.exemple.org");
+    process.env.YOWYOB_CONSOLE_URL = "javascript:alert(1)";
+    expect(consoleUrl()).toBe("https://dev.yowyob.com");
+    process.env.YOWYOB_CONSOLE_URL = "pas une adresse";
+    expect(consoleUrl()).toBe("https://dev.yowyob.com");
+    delete process.env.YOWYOB_CONSOLE_URL;
+  });
+
+  it("la route d'état annonce l'adresse au navigateur", async () => {
+    const { GET } = await import("@/app/api/auth/sso/status/route");
+    delete process.env.YOWYOB_CONSOLE_URL;
+    expect((await (await GET()).json()).consoleUrl).toBe("https://dev.yowyob.com");
+  });
+});

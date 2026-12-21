@@ -33,6 +33,25 @@ export function ssoConfig(): YowAuthSsoConfig | null {
   return null;
 }
 
+/** Portail Yowyob par défaut : il n'est pas secret et ne dépend pas de l'environnement du serveur (on n'y a pas toujours accès). */
+export const DEFAULT_CONSOLE_URL = "https://dev.yowyob.com";
+
+/**
+ * Portail Yowyob où se créent et se gèrent espaces, organisations, agences et services abonnés. Il est distinct du
+ * portail de connexion (YOWAUTH_URL, authentification seulement). Adresse publique, pas un secret : `YOWYOB_CONSOLE_URL`
+ * la remplace si elle est définie et valide, sinon `DEFAULT_CONSOLE_URL`.
+ */
+export function consoleUrl(): string {
+  const raw = (process.env.YOWYOB_CONSOLE_URL ?? "").trim().replace(/\/+$/, "");
+  try {
+    const u = new URL(raw);
+    if (u.protocol === "https:" || u.protocol === "http:") return raw;
+  } catch {
+    // absente ou invalide : on garde l'adresse par défaut
+  }
+  return DEFAULT_CONSOLE_URL;
+}
+
 /** Ce qui doit survivre à l'aller-retour vers le portail : la preuve PKCE et la page où revenir. */
 export type Pending = PendingLogin & {
   /** Page où revenir après la connexion (chemin relatif de cette application). */

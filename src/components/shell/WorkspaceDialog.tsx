@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { ConsoleLink } from "@/components/shell/ConsoleLink";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SESSION_UPDATED_EVENT, USER_STORAGE_KEY, useAuth, type User } from "@/context/AuthContext";
 import { useT } from "@/context/I18nContext";
@@ -150,9 +151,12 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
             })}
           </ul>
         )}
-        <a href={PORTAL} className="justify-self-end text-sm font-medium text-ink underline underline-offset-4">
-          {t("workspace.portal")}
-        </a>
+        <div className="grid justify-items-end gap-2">
+          <a href={PORTAL} className="text-sm font-medium text-ink underline underline-offset-4">
+            {t("workspace.portal")}
+          </a>
+          <ConsoleLink />
+        </div>
       </DialogContent>
     </Dialog>
   );

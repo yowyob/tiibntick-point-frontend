@@ -97,7 +97,7 @@ describe("SSO : départ", () => {
     const res = await start();
     expect(res.headers.get("location")).toBe("/login?erreur=sso-indisponible");
     const { GET } = await import("@/app/api/auth/sso/status/route");
-    expect(await (await GET()).json()).toEqual({ enabled: false });
+    expect(await (await GET()).json()).toMatchObject({ enabled: false });
   });
 
   it("transmet l'organisation, l'agence et select_account, et ignore le reste", async () => {

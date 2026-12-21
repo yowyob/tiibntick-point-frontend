@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Inbox, KeyRound, Plus, Pause, Play, ScanLine, Store } from "lucide-react";
+import { ConsoleLink } from "@/components/shell/ConsoleLink";
 import { NotCurrent, needsCurrent } from "@/components/console/NotCurrent";
 import { ExpectedParcels } from "@/components/console/ExpectedParcels";
 import { FleetPanel } from "@/components/console/FleetPanel";
@@ -157,6 +158,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
 
 export default function ManagerPage() {
   const t = useT();
+  const { user } = useAuth();
   const [epoch, setEpoch] = useState(0);
   const me = useQuery(getMe, [epoch]);
   const [pointId, setPointId] = useState<string | null>(null);
@@ -199,8 +201,13 @@ export default function ManagerPage() {
             {me.data === undefined ? (
               me.error ? <ErrorState error={me.error} onRetry={me.reload} retrying={me.loading} /> : <SkeletonCards count={3} />
             ) : points.length === 0 ? (
+              <div className="grid gap-4">
+                {!user?.agencyId && (
+                  <Notice tone="info" title={t("console.need.title")} action={<ConsoleLink />}>{t("console.need.text")}</Notice>
+                )}
               <div className="rounded-xl border border-dashed border-line bg-panel">
                 <EmptyState icon={<Inbox size={20} aria-hidden />} title={t("manager.empty.title")} action={<Link href="/relay-points/postuler" className={buttonVariants()}><Plus />{t("manager.apply")}</Link>}>{t("manager.empty.text")}</EmptyState>
+              </div>
               </div>
             ) : (
               <>
