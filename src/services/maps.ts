@@ -24,6 +24,22 @@ export async function autocompletePlaces(prefix: string, near?: { lat: number; l
   return Array.isArray(data) ? data : [];
 }
 
+/** Recherche complète (Entrée, « voir plus ») : mêmes lieux que la saisie, avec filtres facultatifs de catégorie et de rayon. */
+export async function searchPlaces(query: string, near?: { lat: number; lon: number }, category?: string, radiusMeters?: number): Promise<PlaceSuggestion[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const { data } = await axios.get<PlaceSuggestion[]>(`${MAPS_PREFIX}/search`, {
+    params: { query: q, lat: near?.lat, lon: near?.lon, category, radiusMeters },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+/** Lieux autour d'une position (1 km par défaut, 20 km au plus). */
+export async function nearbyPlaces(lat: number, lon: number, radiusMeters = 1000): Promise<PlaceSuggestion[]> {
+  const { data } = await axios.get<PlaceSuggestion[]>(`${MAPS_PREFIX}/nearby`, { params: { lat, lon, radiusMeters } });
+  return Array.isArray(data) ? data : [];
+}
+
 /** L'adresse la plus proche d'un point, ou null (rien à proximité, ou carte indisponible). */
 export async function reverseGeocode(lat: number, lon: number): Promise<{ address: string; lat: number; lon: number } | null> {
   try {

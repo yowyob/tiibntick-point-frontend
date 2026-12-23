@@ -19,7 +19,7 @@ import type { Shipment } from "@/types/shipments";
  * Les envois du propriétaire, dont ceux pris au comptoir : le point publie le colis, les livreurs répondent (sur devis) ou
  * le Core fixe le prix (Go), et le point choisit son livreur en sécurisant le paiement.
  */
-export function ShipmentsPanel({ point, enabled, epoch, onChanged }: { point: RelayPoint; enabled: boolean; epoch: number; onChanged: () => void }) {
+export function ShipmentsPanel({ point, enabled, epoch, onChanged, canCreate = true, canSelect = true }: { point: RelayPoint; enabled: boolean; epoch: number; onChanged: () => void; canCreate?: boolean; canSelect?: boolean }) {
   const t = useT();
   const { language } = useI18n();
   const shipments = useQuery(() => listShipments(point.id), [point.id, epoch, enabled]);
@@ -31,13 +31,13 @@ export function ShipmentsPanel({ point, enabled, epoch, onChanged }: { point: Re
 
   return (
     <>
-      <Panel title={t("shipment.title")} description={t("shipment.text")} flush actions={enabled ? <Button onClick={() => setCreating(true)}><PackagePlus />{t("shipment.new")}</Button> : undefined}>
+      <Panel title={t("shipment.title")} description={t(canSelect ? "shipment.text" : "shipment.text_team")} flush actions={enabled && canCreate ? <Button onClick={() => setCreating(true)}><PackagePlus />{t("shipment.new")}</Button> : undefined}>
         {!enabled ? (
           <EmptyState icon={<Send size={20} aria-hidden />} title={t("shipment.not_yet")}>{t("shipment.not_yet_text")}</EmptyState>
         ) : (
           <AsyncBlock query={shipments} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
             {(list) => list.length === 0 ? (
-              <EmptyState icon={<PackageSearch size={20} aria-hidden />} title={t("shipment.empty.title")} action={<Button onClick={() => setCreating(true)}><PackagePlus />{t("shipment.new")}</Button>}>{t("shipment.empty.text")}</EmptyState>
+              <EmptyState icon={<PackageSearch size={20} aria-hidden />} title={t("shipment.empty.title")} action={canCreate ? <Button onClick={() => setCreating(true)}><PackagePlus />{t("shipment.new")}</Button> : undefined}>{t("shipment.empty.text")}</EmptyState>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left text-[13.5px]">
@@ -53,7 +53,7 @@ export function ShipmentsPanel({ point, enabled, epoch, onChanged }: { point: Re
                         <td className="px-3 py-3 text-mute">{[s.recipientFirstName, s.recipientLastName].filter(Boolean).join(" ") || "—"}</td>
                         <td className="px-3 py-3"><Status value={s.status} label={t(`shipment.status.${s.status}`) === `shipment.status.${s.status}` ? s.status : t(`shipment.status.${s.status}`)} /></td>
                         <td className="tnum px-3 py-3 text-mute">{fmt(s.createdAt)}</td>
-                        <td className="px-5 py-3 text-right">{s.pricingMode === "QUOTE_REQUEST" && <Button size="sm" variant="outline" onClick={() => setViewing(s)}>{t("shipment.action.responses")}</Button>}</td>
+                        <td className="px-5 py-3 text-right">{canSelect && s.pricingMode === "QUOTE_REQUEST" && <Button size="sm" variant="outline" onClick={() => setViewing(s)}>{t("shipment.action.responses")}</Button>}</td>
                       </tr>
                     ))}
                   </tbody>

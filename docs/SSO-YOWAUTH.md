@@ -13,7 +13,7 @@ de se connecter.
 | Environnement | Application | Adresse de retour à déclarer au Kernel |
 |---|---|---|
 | Local | `http://localhost:3030` (`npm run dev`) | `http://localhost:3030/auth/callback` |
-| Production | `https://tiipoint.yowyob.com` | `https://tiipoint.yowyob.com/auth/callback` |
+| Production | `https://tiipoint-dev.yowyob.com` | `https://tiipoint-dev.yowyob.com/auth/callback` |
 
 L'adresse doit être déclarée **à l'identique** sur `KERNEL_CLIENT_ID` (`tibntick-backend`, partagé avec Entry, Go et le Core) ;
 la mise à jour (`PUT /api/client-applications/{id}/redirect-uris`) **remplace toute la liste** : envoyer toutes les adresses.

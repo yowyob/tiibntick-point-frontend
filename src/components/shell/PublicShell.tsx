@@ -11,7 +11,7 @@ import { useT } from "@/context/I18nContext";
 import { cn } from "@/lib/utils";
 
 /** Cadre des pages publiques (recherche d'un point, détail, candidature) : barre de marque, langue, thème, compte. */
-export function PublicShell({ children, width = "max-w-7xl" }: { children: ReactNode; width?: string }) {
+export function PublicShell({ children, width = "max-w-[1760px]" }: { children: ReactNode; width?: string }) {
   const t = useT();
   const { user } = useAuth();
   return (
@@ -30,7 +30,7 @@ export function PublicShell({ children, width = "max-w-7xl" }: { children: React
           </div>
         </div>
       </header>
-      <main className={cn("mx-auto w-full px-5 py-8 sm:px-8", width)}>{children}</main>
+      <main className={cn("mx-auto w-full px-5 py-8 sm:px-8 xl:px-14", width)}>{children}</main>
     </div>
   );
 }

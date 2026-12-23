@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Clock, Hourglass, Inbox, LogOut, MapPin, Package, Repeat, DollarSign, Search, Send, Truck } from "lucide-react";
+import { Clock, Hourglass, Inbox, LogOut, MapPin, Package, Repeat, DollarSign, Search, Send, Truck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/context/I18nContext";
@@ -13,6 +13,9 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Brand } from "@/components/ui/brand";
 import { SkeletonPage } from "@/components/ui/states";
+import { canSee } from "@/lib/place";
+import { myPlace } from "@/services/teamService";
+import type { Place } from "@/types/team";
 
 const navItems = [
   { view: null, labelKey: "manager.nav.my_points", icon: MapPin },
@@ -21,6 +24,7 @@ const navItems = [
   { view: "expected", labelKey: "manager.nav.expected", icon: Inbox },
   { view: "shipments", labelKey: "manager.nav.shipments", icon: Send },
   { view: "fleet", labelKey: "manager.nav.fleet", icon: Truck },
+  { view: "team", labelKey: "manager.nav.team", icon: Users },
   { view: "hours", labelKey: "manager.nav.hours", icon: Clock },
   { view: "pricing", labelKey: "manager.nav.pricing", icon: DollarSign },
 ] as const;
@@ -31,6 +35,9 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
   const t = useT();
   const { user, loading, logout, switchAccount } = useAuth();
   const [hash, setHash] = React.useState("");
+  const [place, setPlace] = React.useState<Place | null>(null);
+  // ce que l'appelant est sur son point courant : masque les entrées qu'il ne pourra pas utiliser (le Core décide)
+  useEffect(() => { if (user) myPlace().then(setPlace, () => setPlace(null)); }, [user]);
 
   useEffect(() => {
     const read = () => setHash(window.location.hash.replace("#", ""));
@@ -56,7 +63,7 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
           <Link href="/" className="px-2 py-2" aria-label={t("landing.nav.home")}><Brand tag={t("brand.tag")} /></Link>
           <p className="mb-2 mt-6 px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-faint">{t("manager.title")}</p>
           <nav className="space-y-0.5" aria-label={t("manager.title")}>
-            {navItems.map((item) => {
+            {navItems.filter((item) => canSee(place, item.view)).map((item) => {
               const active = pathname === "/rp-manager" && activeKey(item.view);
               return (
                 <Link key={item.labelKey} href={item.view ? `/rp-manager#${item.view}` : "/rp-manager"} onClick={() => !item.view && setHash("")} aria-current={active ? "page" : undefined}
@@ -89,11 +96,11 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
             <AppLauncher />
           </div>
         </div>
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="w-full">{children}</div>
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-line bg-panel/95 backdrop-blur md:hidden" aria-label={t("manager.title")}>
-        {navItems.map((item) => (
+        {navItems.filter((item) => canSee(place, item.view)).map((item) => (
           <Link key={item.labelKey} href={item.view ? `/rp-manager#${item.view}` : "/rp-manager"} className={cn("flex min-w-[64px] flex-1 flex-col items-center gap-1 py-2.5 text-[11px]", pathname === "/rp-manager" && activeKey(item.view) ? "text-accent-strong" : "text-mute")}>
             <item.icon className="h-5 w-5" aria-hidden />
             {t(`${item.labelKey}_short`)}

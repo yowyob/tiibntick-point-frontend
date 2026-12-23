@@ -10,7 +10,7 @@ import { useT } from "@/context/I18nContext";
 export default function PostulerPage() {
   const t = useT();
   return (
-    <PublicShell width="max-w-3xl">
+    <PublicShell width="max-w-5xl">
       <Link href="/relay-points" className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink">
         <ArrowLeft className="h-4 w-4" aria-hidden />
         {t("common.back")}

@@ -72,27 +72,3 @@ export async function currentOwnedPoint(
   }
   return { authorization, point };
 }
-
-/** The announcements published by the caller (the Core answers for the token's user only). */
-export async function myAnnouncements(authorization: string): Promise<Record<string, unknown>[]> {
-  return (await coreFetch<Record<string, unknown>[]>("/api/announcements/mine", { authorization })) ?? [];
-}
-
-/**
- * The shipment (announcement) `announcementId` of the signed-in owner of the relay point `pointId`: the 401/403/404 to
- * return when it is not, else the caller's authorization and the announcement. The Core's own checks (owner of the
- * announcement) apply too; this one keeps the BFF from relaying a call on someone else's announcement at all.
- */
-export async function ownedShipment(
-  request: NextRequest,
-  pointId: string,
-  announcementId: string,
-): Promise<{ authorization: string; announcement: Record<string, unknown> } | NextResponse> {
-  const authorization = forwardedAuth(request);
-  if (!authorization) return NextResponse.json({ success: false, error: "Non authentifié" }, { status: 401 });
-  const point = await ownedRelayPoint(request, pointId);
-  if (!point) return NextResponse.json({ success: false, error: "Accès non autorisé" }, { status: 403 });
-  const announcement = (await myAnnouncements(authorization)).find((a) => String(a.id) === announcementId);
-  if (!announcement) return NextResponse.json({ success: false, error: "Envoi introuvable" }, { status: 404 });
-  return { authorization, announcement };
-}

@@ -106,14 +106,14 @@ export default function RelayPointsPage() {
             onSelect={setSelectedId}
             onCenterChange={(c) => { setCenter(c); setSelectedId(null); }}
             radiusKm={radiusKm}
-            className="h-[460px] w-full overflow-hidden rounded-xl border border-line"
+            className="h-[460px] w-full overflow-hidden rounded-xl border border-line xl:h-[calc(100vh-18rem)] xl:min-h-[460px]"
           />
-          <div className="max-h-[460px] overflow-y-auto pr-1">
+          <div className="max-h-[460px] overflow-y-auto pr-1 xl:max-h-[calc(100vh-18rem)]">
             <RelayPointList points={points} selectedId={selectedId} />
           </div>
         </div>
       ) : (
-        <RelayPointList points={points} />
+        <RelayPointList points={points} wide />
       )}
       {!loading && !error && points.length > 0 && <p className="mt-4 text-[12.5px] text-faint tnum">{t("search.count", { n: points.length, km: radiusKm })}</p>}
     </PublicShell>

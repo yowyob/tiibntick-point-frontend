@@ -11,9 +11,11 @@ interface RelayPointListProps {
   points: RelayPointSearchResult[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Liste seule, sans carte à côté : les fiches se répartissent en colonnes pour remplir la largeur. */
+  wide?: boolean;
 }
 
-export default function RelayPointList({ points, selectedId, onSelect }: RelayPointListProps) {
+export default function RelayPointList({ points, selectedId, onSelect, wide }: RelayPointListProps) {
   const t = useT();
   if (points.length === 0) {
     return (
@@ -23,7 +25,7 @@ export default function RelayPointList({ points, selectedId, onSelect }: RelayPo
     );
   }
   return (
-    <div className="space-y-3">
+    <div className={wide ? "grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" : "space-y-3"}>
       <AnimatePresence initial={false} mode="popLayout">
         {points.map((point) => (
           <RelayPointCard key={point.id} point={point} selected={selectedId === point.id} onSelect={onSelect} />

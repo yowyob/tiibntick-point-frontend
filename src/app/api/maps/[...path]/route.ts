@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ALLOWED = new Set(["autocomplete", "geocode", "reverse", "route", "style", "tiles"]);
+const ALLOWED = new Set(["autocomplete", "search", "nearby", "geocode", "reverse", "route", "style", "tiles"]);
 const coreUrl = () => (process.env.CORE_BACKEND_URL ?? "http://localhost:8080").replace(/\/+$/, "");
 
 async function relay(request: NextRequest, { params }: { params: { path: string[] } }) {
@@ -42,6 +42,14 @@ async function relay(request: NextRequest, { params }: { params: { path: string[
     });
   } catch {
     return NextResponse.json({ message: "Service cartographique injoignable" }, { status: 502 });
+  }
+
+  // Un refus du service cartographique (401, 403, 429, 502…) doit se lire dans les logs de ce serveur : sans cela, « 401 » seul
+  // ne dit pas si c'est le Core (jeton absent), Yowyob Location & Maps (jeton refusé) ou le quota. Le message du Core est
+  // de la forme « Service cartographique : <code> (réf. …) » ; il ne contient jamais le jeton.
+  if (upstream.status >= 400) {
+    const detail = await upstream.clone().text().then((t) => t.slice(0, 300)).catch(() => "");
+    console.warn(`[api/maps] ${method} ${path.join("/")} → ${upstream.status} ${detail}`);
   }
 
   const headers = new Headers();

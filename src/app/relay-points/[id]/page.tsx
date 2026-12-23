@@ -34,7 +34,7 @@ export default function RelayPointDetailPage({ params }: { params: { id: string 
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <PublicShell width="max-w-5xl">
+    <PublicShell>
       <Link href="/relay-points" className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden />{t("common.back")}</Link>
       {loading ? (
         <SkeletonPage />

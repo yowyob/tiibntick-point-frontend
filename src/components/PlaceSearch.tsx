@@ -3,13 +3,16 @@
 import { Loader2, MapPin } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/context/I18nContext";
-import { autocompletePlaces, type PlaceSuggestion } from "@/services/maps";
+import { autocompletePlaces, nearbyPlaces, searchPlaces, type PlaceSuggestion } from "@/services/maps";
 
 /**
  * Recherche d'un lieu par Yowyob Location & Maps (par le Core) : propose des lieux pendant la frappe et rend le lieu
  * choisi avec sa position. Propositions facultatives : on peut ignorer la liste et saisir l'adresse à la main.
  * Combobox accessible : flèches, Entrée, Échap.
  */
+/** Un lieu sans position ne sert pas ici : on a besoin des coordonnées pour placer le point relais. */
+const usable = (list: PlaceSuggestion[]) => list.filter((p) => typeof p.lat === "number" && typeof p.lon === "number");
+
 export function PlaceSearch({
   onPick,
   near,
@@ -41,10 +44,11 @@ export function PlaceSearch({
       setBusy(true);
       setFailed(false);
       try {
-        const found = await autocompletePlaces(text, near);
+        // Pendant la frappe : propositions (places/autocomplete). Si elles ne donnent rien, recherche complète (places/search).
+        let found = usable(await autocompletePlaces(text, near));
+        if (found.length === 0) found = usable(await searchPlaces(text, near));
         if (mine !== seq.current) return;
-        // Un lieu sans position ne sert pas ici : on a besoin des coordonnées pour placer le point relais.
-        setItems(found.filter((p) => typeof p.lat === "number" && typeof p.lon === "number").slice(0, 8));
+        setItems(found.slice(0, 8));
         setOpen(true);
         setActive(-1);
       } catch {
@@ -57,6 +61,41 @@ export function PlaceSearch({
     }, 350);
     return () => clearTimeout(timer);
   }, [text, near?.lat, near?.lon]);
+
+  /** Entrée sans choix : recherche complète tout de suite (places/search). */
+  async function searchNow() {
+    const mine = ++seq.current;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const found = usable(await searchPlaces(text, near));
+      if (mine !== seq.current) return;
+      setItems(found.slice(0, 8));
+      setOpen(true);
+      setActive(-1);
+    } catch {
+      if (mine !== seq.current) return;
+      setItems([]);
+      setFailed(true);
+    } finally {
+      if (mine === seq.current) setBusy(false);
+    }
+  }
+
+  /** Champ vide qu'on active, position connue : lieux autour (places/nearby). */
+  async function showNearby() {
+    if (text.trim().length > 0 || !near || typeof near.lat !== "number" || typeof near.lon !== "number") return;
+    const mine = ++seq.current;
+    try {
+      const found = usable(await nearbyPlaces(near.lat, near.lon));
+      if (mine !== seq.current) return;
+      setItems(found.slice(0, 8));
+      setOpen(found.length > 0);
+      setActive(-1);
+    } catch {
+      /* la liste des lieux proches est facultative : pas d'erreur affichée */
+    }
+  }
 
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -87,6 +126,7 @@ export function PlaceSearch({
         value={text}
         placeholder={t("place.search_placeholder")}
         onChange={(e) => setText(e.target.value)}
+        onFocus={() => void showNearby()}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
           else if (e.key === "ArrowDown" && items.length) {
@@ -99,6 +139,9 @@ export function PlaceSearch({
           } else if (e.key === "Enter" && open && active >= 0) {
             e.preventDefault();
             pick(items[active]);
+          } else if (e.key === "Enter" && text.trim().length >= 2) {
+            e.preventDefault();
+            void searchNow();
           }
         }}
         className="w-full rounded-lg border border-line bg-panel py-2 pl-9 pr-9 text-sm text-ink placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"

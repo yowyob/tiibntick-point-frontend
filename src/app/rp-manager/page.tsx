@@ -8,6 +8,7 @@ import { ConsoleLink } from "@/components/shell/ConsoleLink";
 import { NotCurrent, needsCurrent } from "@/components/console/NotCurrent";
 import { ExpectedParcels } from "@/components/console/ExpectedParcels";
 import { FleetPanel } from "@/components/console/FleetPanel";
+import { TeamPanel } from "@/components/console/TeamPanel";
 import { ShipmentsPanel } from "@/components/console/ShipmentsPanel";
 import { UnretrievedParcels } from "@/components/console/UnretrievedParcels";
 import { HandoverDialog, type HandoverMode } from "@/components/console/HandoverDialog";
@@ -30,6 +31,8 @@ import { cn } from "@/lib/utils";
 import { getExpected, getHours, getMe, getParcels, getPricing, setPointActive, switchToPoint } from "@/services/managerService";
 import { RelayPointStatusBackend, type RelayParcelEntry, type RelayPoint } from "@/types/relayPoint";
 import { MANAGER_VIEWS, type ManagerView } from "@/lib/managerViews";
+import { can, canSee } from "@/lib/place";
+import { myPlace } from "@/services/teamService";
 
 const isView = (v: string): v is ManagerView => (MANAGER_VIEWS as readonly string[]).includes(v);
 function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged }: { point: RelayPoint; current: boolean; view: ManagerView; onView: (v: ManagerView) => void; onBack: () => void; epoch: number; onChanged: () => void }) {
@@ -42,6 +45,9 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"]);
   const hours = useQuery(() => getHours(point.id), [point.id, epoch, view === "hours"]);
   const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"]);
+  // ce que l'appelant est sur ce point (propriétaire, gestionnaire, opérateur, chauffeur) : seul le Core décide, ceci masque
+  const place = useQuery(() => myPlace(), [point.id, epoch, current]);
+  const visibleViews = MANAGER_VIEWS.filter((v) => canSee(current ? place.data : null, v));
 
   const atHub = (parcels.data ?? []).filter((p: RelayParcelEntry) => p.status === "AT_HUB");
   const paused = point.isActive === false;
@@ -90,7 +96,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label={t("manager.title")} className="relative flex flex-wrap gap-1 rounded-xl border border-line bg-sunken p-1">
-          {MANAGER_VIEWS.map((v) => (
+          {visibleViews.map((v) => (
             <button key={v} role="tab" aria-selected={view === v} onClick={() => onView(v)} className={cn("relative rounded-lg px-3.5 py-1.5 text-[13.5px] font-medium transition-colors", view === v ? "text-ink" : "text-mute hover:text-ink")}>
               {view === v && <motion.span layoutId="point-tab" className="absolute inset-0 rounded-lg border border-line bg-panel shadow-sm" transition={{ type: "spring", stiffness: 400, damping: 34 }} />}
               <span className="relative">{t(`manager.nav.${v}`)}</span>
@@ -127,10 +133,13 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               </Panel>
             )}
             {view === "shipments" && (
-              <ShipmentsPanel point={point} enabled={approved} epoch={epoch} onChanged={onChanged} />
+              <ShipmentsPanel point={point} enabled={approved} epoch={epoch} onChanged={onChanged} canCreate={can(current ? place.data : null, "relay-point-shipment:create")} canSelect={can(current ? place.data : null, "relay-point-shipment:select")} />
             )}
             {view === "fleet" && (
               <FleetPanel point={point} enabled={approved} epoch={epoch} onSwitched={onChanged} />
+            )}
+            {view === "team" && (
+              <TeamPanel point={point} enabled={approved} epoch={epoch} place={current ? place.data ?? null : null} onSwitched={onChanged} />
             )}
             {view === "expected" && (
               <Panel title={t("manager.expected.title")} description={t("manager.expected.text")} flush>
@@ -186,7 +195,7 @@ export default function ManagerPage() {
   }), [points]);
 
   return (
-    <div className="p-4 sm:p-8">
+    <div className="p-4 sm:p-8 xl:p-10">
       <AnimatePresence mode="wait" initial={false}>
         {selected ? (
           <PointDashboard key={selected.id} point={selected} current={selected.id === me.data?.currentRelayPointId} view={view} onView={changeView} onBack={() => pick(null)} epoch={epoch} onChanged={reload} />
