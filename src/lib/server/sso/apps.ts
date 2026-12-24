@@ -20,7 +20,7 @@ function catalogue(portalUrl: string | undefined, admin: boolean): App[] {
     { id: "point", name: "Point", group: "tiibntick", url: "https://tiipoint-dev.yowyob.com", sso: true },
     { id: "agency", name: "Agency", group: "tiibntick", url: "https://tiiagency-dev.yowyob.com" },
     { id: "market", name: "Market", group: "tiibntick", url: "https://tiimarket-dev.yowyob.com", sso: true },
-    { id: "link", name: "Link", group: "tiibntick", url: "https://tiilink-dev.yowyob.com" },
+    { id: "link", name: "Link", group: "tiibntick", url: "https://tiilink-dev.yowyob.com", sso: true },
     { id: "stockman", name: "Stockman", group: "yowyob", url: "https://stockman.yowyob.com", sso: true, devTwin: true },
     { id: "fabric", name: "Fabric", group: "yowyob", url: "https://fabric.yowyob.com", sso: true, devTwin: true },
     { id: "ksm", name: "KSM", group: "yowyob", url: "https://ksm.yowyob.com", sso: true, devTwin: true },

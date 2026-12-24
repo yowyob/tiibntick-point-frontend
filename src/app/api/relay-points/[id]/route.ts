@@ -7,10 +7,8 @@ import { toRelayPoint, type GofpRelayPointDTO } from "@/lib/bff/relayPoints";
 // already carries the owner's contact fields denormalised (ownerFirstName/
 // ownerLastName/ownerEmail/ownerPhone), so `includeManager=true` doesn't need
 // a separate manager lookup like the mock did.
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const authorization = forwardedAuth(request);
   try {
     const dto = await coreFetch<GofpRelayPointDTO>(

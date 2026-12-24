@@ -29,8 +29,8 @@ const TONE: Record<VehicleStatus, Tone> = { AVAILABLE: "ok", ASSIGNED: "info", I
 export function FleetPanel({ point, enabled, epoch, onSwitched }: { point: RelayPoint; enabled: boolean; epoch: number; onSwitched: () => void }) {
   const t = useT();
   const pointId = point.id;
-  const vehicles = useQuery(() => listVehicles(pointId), [pointId, epoch, enabled]);
-  const drivers = useQuery(() => fleetDrivers(pointId), [pointId, epoch, enabled, vehicles.data?.length]);
+  const vehicles = useQuery(() => listVehicles(pointId), [pointId, epoch, enabled], { key: `fleet-vehicles:${pointId}` });
+  const drivers = useQuery(() => fleetDrivers(pointId), [pointId, epoch, enabled, vehicles.data?.length], { key: `fleet-drivers:${pointId}` });
   const [filter, setFilter] = useState<VehicleStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
   const [registering, setRegistering] = useState(false);

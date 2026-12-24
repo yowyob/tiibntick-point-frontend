@@ -58,6 +58,22 @@ export async function coreFetch<T>(
   return body as T;
 }
 
+/**
+ * Calls the Core Backend and returns the raw response (images, files). Same retry and no-cache rules as
+ * `coreFetch`, but the body is left untouched for the caller to stream back.
+ */
+export async function coreFetchRaw(
+  path: string,
+  options: RequestInit & { authorization?: string | null } = {},
+): Promise<Response> {
+  const { authorization, ...init } = options;
+  return fetchWithRetry(`${CORE_BACKEND_URL}${path}`, {
+    cache: "no-store",
+    ...init,
+    headers: { ...(authorization ? { Authorization: authorization } : {}), ...init.headers },
+  });
+}
+
 /** Extracts the incoming Authorization header, to forward to the Core Backend. */
 export function forwardedAuth(request: NextRequest): string | null {
   return request.headers.get("authorization");

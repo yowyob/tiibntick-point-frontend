@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 const FLEET = "/api/v1/gofp/relay-point-profiles/mine/fleet";
 const STATUSES = new Set(["AVAILABLE", "ASSIGNED", "IN_MAINTENANCE", "RETIRED"]);
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const guard = await currentOwnedPoint(request, params.id);
     if (guard instanceof NextResponse) return guard;
@@ -23,7 +24,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const guard = await currentOwnedPoint(request, params.id);
     if (guard instanceof NextResponse) return guard;

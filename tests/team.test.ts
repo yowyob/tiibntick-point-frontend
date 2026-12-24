@@ -81,8 +81,8 @@ describe("équipe : routes du BFF vers le Core", () => {
   it("403 pour un point étranger, 409 pour un autre point, 401 sans jeton ; rien n'est relayé", async () => {
     const { GET } = await import("@/app/api/relay-points/[id]/team/route");
     answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
-    expect((await GET(req("/x"), { params: { id: "p-9" } })).status).toBe(403);
-    expect((await GET(req("/x", { auth: null }), { params: { id: "p-1" } })).status).toBe(401);
+    expect((await GET(req("/x"), { params: Promise.resolve({ id: "p-9" }) })).status).toBe(403);
+    expect((await GET(req("/x", { auth: null }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(401);
     expect(seen.some((s) => s.url.includes("/team"))).toBe(false);
   });
 
@@ -90,7 +90,7 @@ describe("équipe : routes du BFF vers le Core", () => {
     const { GET } = await import("@/app/api/relay-points/[id]/team/route");
     own();
     answers[`GET ${TEAM}`] = { status: 200, body: [{ id: M, roleCode: "RELAY_OPERATOR" }] };
-    const res = await GET(req("/x"), { params: { id: "p-1" } });
+    const res = await GET(req("/x"), { params: Promise.resolve({ id: "p-1" }) });
     expect((await res.json()).data).toHaveLength(1);
     expect(seen.find((s) => s.url === TEAM)?.auth).toBe("Bearer tok");
   });
@@ -99,7 +99,7 @@ describe("équipe : routes du BFF vers le Core", () => {
     const { POST } = await import("@/app/api/relay-points/[id]/team/route");
     own();
     answers[`POST ${TEAM}`] = { status: 201, body: { id: M } };
-    const res = await POST(req("/x", { method: "POST", body: { email: "a@b.cm", roleCode: "RELAY_OPERATOR", agencyId: "x", relayPointId: "y", tenantId: "z" } }), { params: { id: "p-1" } });
+    const res = await POST(req("/x", { method: "POST", body: { email: "a@b.cm", roleCode: "RELAY_OPERATOR", agencyId: "x", relayPointId: "y", tenantId: "z" } }), { params: Promise.resolve({ id: "p-1" }) });
     expect(res.status).toBe(201);
     const sent = JSON.parse(seen.find((s) => s.method === "POST" && s.url === TEAM)!.body);
     expect(Object.keys(sent).sort()).toEqual(["contractType", "driverId", "email", "roleCode"].filter((k) => k in sent || k === "email" || k === "roleCode").sort());
@@ -111,11 +111,11 @@ describe("équipe : routes du BFF vers le Core", () => {
     const { POST } = await import("@/app/api/relay-points/[id]/team/route");
     own();
     answers[`POST ${TEAM}`] = { status: 403, body: { message: "Only the owner", code: "TEAM_FORBIDDEN" } };
-    const res = await POST(req("/x", { method: "POST", body: { email: "a@b.cm", roleCode: "RELAY_POINT_MANAGER" } }), { params: { id: "p-1" } });
+    const res = await POST(req("/x", { method: "POST", body: { email: "a@b.cm", roleCode: "RELAY_POINT_MANAGER" } }), { params: Promise.resolve({ id: "p-1" }) });
     expect(res.status).toBe(403);
     expect((await res.json()).code).toBe("TEAM_FORBIDDEN");
     answers[`POST ${TEAM}`] = { status: 404, body: { message: "unknown", code: "USER_NOT_FOUND" } };
-    const unknown = await POST(req("/x", { method: "POST", body: { email: "x@y.cm", roleCode: "RELAY_OPERATOR" } }), { params: { id: "p-1" } });
+    const unknown = await POST(req("/x", { method: "POST", body: { email: "x@y.cm", roleCode: "RELAY_OPERATOR" } }), { params: Promise.resolve({ id: "p-1" }) });
     expect(unknown.status).toBe(404);
     expect((await unknown.json()).code).toBe("USER_NOT_FOUND");
   });
@@ -123,15 +123,15 @@ describe("équipe : routes du BFF vers le Core", () => {
   it("actions : liste blanche (revoke, role), identifiant validé, retrait 204 du Core sans corps", async () => {
     const { POST } = await import("@/app/api/relay-points/[id]/team/[memberId]/[action]/route");
     own();
-    expect((await POST(req("/x", { method: "POST" }), { params: { id: "p-1", memberId: M, action: "../../admin" } })).status).toBe(404);
-    expect((await POST(req("/x", { method: "POST" }), { params: { id: "p-1", memberId: "pas-un-uuid", action: "revoke" } })).status).toBe(404);
+    expect((await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", memberId: M, action: "../../admin" }) })).status).toBe(404);
+    expect((await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", memberId: "pas-un-uuid", action: "revoke" }) })).status).toBe(404);
     expect(seen.length).toBe(0);
     answers[`POST ${TEAM}/${M}/revoke`] = { status: 204 };
-    const res = await POST(req("/x", { method: "POST" }), { params: { id: "p-1", memberId: M, action: "revoke" } });
+    const res = await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", memberId: M, action: "revoke" }) });
     expect(res.status).toBe(200);
     expect((await res.json()).success).toBe(true);
     answers[`POST ${TEAM}/${M}/role`] = { status: 200, body: { id: M, roleCode: "RELAY_POINT_DRIVER" } };
-    const role = await POST(req("/x", { method: "POST", body: { roleCode: "RELAY_POINT_DRIVER", contractType: "PERMANENT", extra: 1 } }), { params: { id: "p-1", memberId: M, action: "role" } });
+    const role = await POST(req("/x", { method: "POST", body: { roleCode: "RELAY_POINT_DRIVER", contractType: "PERMANENT", extra: 1 } }), { params: Promise.resolve({ id: "p-1", memberId: M, action: "role" }) });
     expect(role.status).toBe(200);
     expect(JSON.parse(seen.find((s) => s.url === `${TEAM}/${M}/role`)!.body)).toEqual({ roleCode: "RELAY_POINT_DRIVER", contractType: "PERMANENT" });
   });

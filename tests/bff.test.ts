@@ -84,7 +84,7 @@ describe("colis attendus : seulement pour le point courant de la session", () =>
   it("403 pour un point qui n'est pas au propriétaire, sans appeler la liste des colis", async () => {
     const { GET } = await import("@/app/api/relay-points/[id]/expected-parcels/route");
     answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
-    const res = await GET(req("/api/relay-points/p-2/expected-parcels"), { params: { id: "p-2" } });
+    const res = await GET(req("/api/relay-points/p-2/expected-parcels"), { params: Promise.resolve({ id: "p-2" }) });
     expect(res.status).toBe(403);
     expect(seen.some((s) => s.url.includes("expected-parcels"))).toBe(false);
   });
@@ -93,7 +93,7 @@ describe("colis attendus : seulement pour le point courant de la session", () =>
     const { GET } = await import("@/app/api/relay-points/[id]/expected-parcels/route");
     answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE, OTHER] };
     answers[`GET ${BASE}/mine`] = { status: 200, body: MINE };
-    const res = await GET(req("/api/relay-points/p-2/expected-parcels"), { params: { id: "p-2" } });
+    const res = await GET(req("/api/relay-points/p-2/expected-parcels"), { params: Promise.resolve({ id: "p-2" }) });
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("NOT_CURRENT_POINT");
   });
@@ -103,14 +103,14 @@ describe("colis attendus : seulement pour le point courant de la session", () =>
     answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE, OTHER] };
     answers[`GET ${BASE}/mine`] = { status: 200, body: MINE };
     answers[`GET ${BASE}/mine/expected-parcels`] = { status: 200, body: [{ deliveryNeedId: "n1", title: "Colis" }] };
-    const res = await GET(req("/api/relay-points/p-1/expected-parcels"), { params: { id: "p-1" } });
+    const res = await GET(req("/api/relay-points/p-1/expected-parcels"), { params: Promise.resolve({ id: "p-1" }) });
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual([{ deliveryNeedId: "n1", title: "Colis" }]);
   });
 
   it("401 sans jeton", async () => {
     const { GET } = await import("@/app/api/relay-points/[id]/expected-parcels/route");
-    const res = await GET(req("/api/relay-points/p-1/expected-parcels", { auth: null }), { params: { id: "p-1" } });
+    const res = await GET(req("/api/relay-points/p-1/expected-parcels", { auth: null }), { params: Promise.resolve({ id: "p-1" }) });
     expect(res.status).toBe(401);
   });
 });
@@ -118,7 +118,7 @@ describe("colis attendus : seulement pour le point courant de la session", () =>
 describe("validation d'une candidature : relais du PATCH /{id}/status", () => {
   const call = async (body: unknown, auth: string | null = "Bearer tok") => {
     const { POST } = await import("@/app/api/relay-points/applications/[id]/validate/route");
-    return POST(req("/api/relay-points/applications/p-2/validate", { method: "POST", body, auth }), { params: { id: "p-2" } });
+    return POST(req("/api/relay-points/applications/p-2/validate", { method: "POST", body, auth }), { params: Promise.resolve({ id: "p-2" }) });
   };
 
   it("approuver : status=APPROVED, sans motif", async () => {
@@ -154,12 +154,12 @@ describe("flotte : routes du point COURANT, jamais d'agence ni d'organisation ve
   it("403 pour un point étranger, 409 NOT_CURRENT_POINT pour un autre point du propriétaire, 401 sans jeton", async () => {
     const { GET } = await import("@/app/api/relay-points/[id]/fleet/vehicles/route");
     answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
-    expect((await GET(req("/x"), { params: { id: "p-9" } })).status).toBe(403);
+    expect((await GET(req("/x"), { params: Promise.resolve({ id: "p-9" }) })).status).toBe(403);
     own();
-    const other = await GET(req("/x"), { params: { id: "p-2" } });
+    const other = await GET(req("/x"), { params: Promise.resolve({ id: "p-2" }) });
     expect(other.status).toBe(409);
     expect((await other.json()).code).toBe("NOT_CURRENT_POINT");
-    expect((await GET(req("/x", { auth: null }), { params: { id: "p-1" } })).status).toBe(401);
+    expect((await GET(req("/x", { auth: null }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(401);
     expect(seen.some((s) => s.url.includes("/fleet/"))).toBe(false);
   });
 
@@ -167,9 +167,9 @@ describe("flotte : routes du point COURANT, jamais d'agence ni d'organisation ve
     const { GET } = await import("@/app/api/relay-points/[id]/fleet/vehicles/route");
     own();
     answers[`GET ${FLEET}/vehicles`] = { status: 200, body: [{ id: "v1", registrationNumber: "LT-1" }] };
-    const res = await GET(req("/x?status=ASSIGNED"), { params: { id: "p-1" } });
+    const res = await GET(req("/x?status=ASSIGNED"), { params: Promise.resolve({ id: "p-1" }) });
     expect((await res.json()).data).toHaveLength(1);
-    await GET(req("/x?status=NIMPORTE;QUOI"), { params: { id: "p-1" } });
+    await GET(req("/x?status=NIMPORTE;QUOI"), { params: Promise.resolve({ id: "p-1" }) });
     const calls = seen.filter((s) => s.url.includes("/fleet/vehicles"));
     expect(calls[0].url).toContain("?status=ASSIGNED");
     expect(calls[1].url).not.toContain("status");
@@ -182,7 +182,7 @@ describe("flotte : routes du point COURANT, jamais d'agence ni d'organisation ve
     let sent: Record<string, unknown> = {};
     answers[`POST ${FLEET}/vehicles`] = { status: 200, body: { id: "v1" } };
     const spy = vi.spyOn(globalThis, "fetch");
-    const res = await POST(req("/x", { method: "POST", body: { registrationNumber: "LT-1", brand: "Yamaha", model: "C", yearOfManufacture: 2022, type: "MOTORCYCLE", maxWeightKg: 60, maxVolumeM3: 0.3, agencyId: "pirate", organizationId: "pirate", tenantId: "pirate" } }), { params: { id: "p-1" } });
+    const res = await POST(req("/x", { method: "POST", body: { registrationNumber: "LT-1", brand: "Yamaha", model: "C", yearOfManufacture: 2022, type: "MOTORCYCLE", maxWeightKg: 60, maxVolumeM3: 0.3, agencyId: "pirate", organizationId: "pirate", tenantId: "pirate" } }), { params: Promise.resolve({ id: "p-1" }) });
     expect(res.status).toBe(201);
     const call = spy.mock.calls.find((c) => String(c[0]).endsWith("/fleet/vehicles") && (c[1] as RequestInit).method === "POST");
     sent = JSON.parse(String((call![1] as RequestInit).body));
@@ -193,13 +193,13 @@ describe("flotte : routes du point COURANT, jamais d'agence ni d'organisation ve
     const { POST } = await import("@/app/api/relay-points/[id]/fleet/vehicles/[vehicleId]/[action]/route");
     own();
     const V = "11111111-2222-3333-4444-555555555555";
-    expect((await POST(req("/x", { method: "POST" }), { params: { id: "p-1", vehicleId: V, action: "../../admin" } })).status).toBe(404);
-    expect((await POST(req("/x", { method: "POST" }), { params: { id: "p-1", vehicleId: "pas-un-uuid", action: "retire" } })).status).toBe(404);
+    expect((await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", vehicleId: V, action: "../../admin" }) })).status).toBe(404);
+    expect((await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", vehicleId: "pas-un-uuid", action: "retire" }) })).status).toBe(404);
     expect(seen.length).toBe(0);
     answers[`POST ${FLEET}/vehicles/${V}/driver/release`] = { status: 200, body: { id: V, status: "AVAILABLE" } };
-    expect((await POST(req("/x", { method: "POST" }), { params: { id: "p-1", vehicleId: V, action: "driver-release" } })).status).toBe(200);
+    expect((await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", vehicleId: V, action: "driver-release" }) })).status).toBe(200);
     answers[`POST ${FLEET}/vehicles/${V}/retire`] = { status: 409, body: { message: "état", code: "VEHICLE_STATE" } };
-    const refused = await POST(req("/x", { method: "POST" }), { params: { id: "p-1", vehicleId: V, action: "retire" } });
+    const refused = await POST(req("/x", { method: "POST" }), { params: Promise.resolve({ id: "p-1", vehicleId: V, action: "retire" }) });
     expect(refused.status).toBe(409);
     expect((await refused.json()).code).toBe("VEHICLE_STATE");
   });
@@ -208,8 +208,8 @@ describe("flotte : routes du point COURANT, jamais d'agence ni d'organisation ve
     const { GET } = await import("@/app/api/relay-points/[id]/fleet/drivers/route");
     own();
     answers[`GET ${FLEET}/drivers`] = { status: 200, body: [{ id: "d1", firstName: "Awa" }] };
-    await GET(req(`/x?q=${"a".repeat(200)}`), { params: { id: "p-1" } });
-    await GET(req("/x?assigned=1"), { params: { id: "p-1" } });
+    await GET(req(`/x?q=${"a".repeat(200)}`), { params: Promise.resolve({ id: "p-1" }) });
+    await GET(req("/x?assigned=1"), { params: Promise.resolve({ id: "p-1" }) });
     const calls = seen.filter((s) => s.url.includes("/fleet/drivers"));
     expect(calls[0].url.length).toBeLessThan(150);
     expect(calls[1].url).toContain("assigned=true");
@@ -227,11 +227,11 @@ describe("envois du guichet : routes du point, le Core décide et facture le pro
     const { GET } = await import("@/app/api/relay-points/[id]/shipments/route");
     own();
     answers[`GET ${SHIP}`] = { status: 200, body: [A] };
-    expect((await (await GET(req("/x"), { params: { id: "p-1" } })).json()).data).toEqual([A]);
-    expect((await GET(req("/x"), { params: { id: "p-9" } })).status).toBe(403);
+    expect((await (await GET(req("/x"), { params: Promise.resolve({ id: "p-1" }) })).json()).data).toEqual([A]);
+    expect((await GET(req("/x"), { params: Promise.resolve({ id: "p-9" }) })).status).toBe(403);
     expect(seen.some((s) => s.url.startsWith("/api/announcements"))).toBe(false);
     answers[`GET ${BASE}/mine`] = { status: 200, body: { ...MINE, id: "p-2" } };
-    expect((await GET(req("/x"), { params: { id: "p-1" } })).status).toBe(409);
+    expect((await GET(req("/x"), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(409);
   });
 
   it("création : routes du point, jamais de client dans le corps, mode inconnu refusé, refus du Core relayé", async () => {
@@ -240,9 +240,9 @@ describe("envois du guichet : routes du point, le Core décide et facture le pro
     const spy = vi.spyOn(globalThis, "fetch");
     answers[`POST ${SHIP}/announcements`] = { status: 201, body: { id: "a-2" } };
     answers[`POST ${SHIP}/delivery-needs`] = { status: 201, body: { id: "n-1" } };
-    expect((await POST(req("/x", { method: "POST", body: { mode: "AUTRE", title: "x" } }), { params: { id: "p-1" } })).status).toBe(400);
-    expect((await POST(req("/x", { method: "POST", body: { mode: "QUOTE", title: "x", clientId: "autre", userId: "autre" } }), { params: { id: "p-1" } })).status).toBe(201);
-    expect((await POST(req("/x", { method: "POST", body: { mode: "GO", title: "y" } }), { params: { id: "p-1" } })).status).toBe(201);
+    expect((await POST(req("/x", { method: "POST", body: { mode: "AUTRE", title: "x" } }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(400);
+    expect((await POST(req("/x", { method: "POST", body: { mode: "QUOTE", title: "x", clientId: "autre", userId: "autre" } }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(201);
+    expect((await POST(req("/x", { method: "POST", body: { mode: "GO", title: "y" } }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(201);
     const posts = spy.mock.calls.filter((c) => (c[1] as RequestInit)?.method === "POST");
     expect(posts.map((c) => new URL(String(c[0])).pathname)).toEqual([`${SHIP}/announcements`, `${SHIP}/delivery-needs`]);
     const body = JSON.parse(String((posts[0][1] as RequestInit).body));
@@ -250,29 +250,29 @@ describe("envois du guichet : routes du point, le Core décide et facture le pro
     expect(body.userId).toBeUndefined();
     expect(body.mode).toBeUndefined();
     answers[`POST ${SHIP}/announcements`] = { status: 403, body: { message: "Your role does not allow this" } };
-    expect((await POST(req("/x", { method: "POST", body: { mode: "QUOTE", title: "x" } }), { params: { id: "p-1" } })).status).toBe(403);
+    expect((await POST(req("/x", { method: "POST", body: { mode: "QUOTE", title: "x" } }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(403);
   });
 
   it("candidatures : identifiant validé avant tout appel, lecture par la route du point", async () => {
     const R = await import("@/app/api/relay-points/[id]/shipments/[announcementId]/responses/route");
     own();
-    expect((await R.GET(req("/x"), { params: { id: "p-1", announcementId: "../../admin" } })).status).toBe(404);
+    expect((await R.GET(req("/x"), { params: Promise.resolve({ id: "p-1", announcementId: "../../admin" }) })).status).toBe(404);
     expect(seen.length).toBe(0);
     answers[`GET ${SHIP}/${AID}/responses`] = { status: 200, body: [{ subscriptionId: "s1" }] };
-    expect((await (await R.GET(req("/x"), { params: { id: "p-1", announcementId: AID } })).json()).data).toHaveLength(1);
+    expect((await (await R.GET(req("/x"), { params: Promise.resolve({ id: "p-1", announcementId: AID }) })).json()).data).toHaveLength(1);
     answers[`GET ${SHIP}/${AID}/responses`] = { status: 403, body: { message: "no" } };
-    expect((await R.GET(req("/x"), { params: { id: "p-1", announcementId: AID } })).status).toBe(403);
+    expect((await R.GET(req("/x"), { params: Promise.resolve({ id: "p-1", announcementId: AID }) })).status).toBe(403);
   });
 
   it("choix payé : seules les étapes challenge et confirm, route du point, réponse du Core relayée telle quelle", async () => {
     const S = await import("@/app/api/relay-points/[id]/shipments/[announcementId]/responses/[responseId]/selection/[step]/route");
     own();
     answers[`POST ${SHIP}/${AID}/responses/${RID}/selection/challenge`] = { status: 200, body: { intentId: "i1", paymentMode: "ESCROW", amount: 5000 } };
-    expect((await S.POST(req("/x", { method: "POST", body: {} }), { params: { id: "p-1", announcementId: AID, responseId: RID, step: "annuler" } })).status).toBe(404);
-    const ok = await S.POST(req("/x", { method: "POST", body: {} }), { params: { id: "p-1", announcementId: AID, responseId: RID, step: "challenge" } });
+    expect((await S.POST(req("/x", { method: "POST", body: {} }), { params: Promise.resolve({ id: "p-1", announcementId: AID, responseId: RID, step: "annuler" }) })).status).toBe(404);
+    const ok = await S.POST(req("/x", { method: "POST", body: {} }), { params: Promise.resolve({ id: "p-1", announcementId: AID, responseId: RID, step: "challenge" }) });
     expect(await ok.json()).toMatchObject({ intentId: "i1", amount: 5000 });
     answers[`POST ${SHIP}/${AID}/responses/${RID}/selection/confirm`] = { status: 422, body: { message: "code", code: "PICKUP_CODE_INVALID" } };
-    const bad = await S.POST(req("/x", { method: "POST", body: { code: "0000" } }), { params: { id: "p-1", announcementId: AID, responseId: RID, step: "confirm" } });
+    const bad = await S.POST(req("/x", { method: "POST", body: { code: "0000" } }), { params: Promise.resolve({ id: "p-1", announcementId: AID, responseId: RID, step: "confirm" }) });
     expect(bad.status).toBe(422);
     expect((await bad.json()).code).toBe("PICKUP_CODE_INVALID");
   });

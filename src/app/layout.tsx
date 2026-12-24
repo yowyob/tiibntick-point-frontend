@@ -1,3 +1,4 @@
+import { ServiceWorkerRegistration } from "@/components/shell/ServiceWorkerRegistration"
 import type { Metadata } from 'next'
 //import { Analytics } from '@vercel/analytics/next'
 import '@/app/globals.css'
@@ -11,15 +12,23 @@ const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['nor
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono-ui', display: 'swap' })
 import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/context/AuthContext'
+import { ProfilePhotoProvider } from '@/context/ProfilePhotoContext'
 import { cookies } from 'next/headers'
 import ThemeCookieSync from '@/components/theme-cookie-sync'
 import { Toaster } from '@/components/ui/toaster'
 import { I18nProvider } from '@/context/I18nContext'
 import { requestLanguage, serverTranslator } from '@/i18n/server'
 
-export function generateMetadata(): Metadata {
-  const t = serverTranslator()
-  return { title: t('meta.title'), description: t('meta.description') }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await serverTranslator()
+  return { title: t('meta.title'), description: t('meta.description'), icons: {
+    icon: [
+      { url: '/brand/favicon.ico', sizes: 'any' },
+      { url: '/brand/icon-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/brand/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    apple: '/brand/icon-180.png',
+  }, }
 }
 
 export default async function RootLayout({
@@ -43,7 +52,7 @@ export default async function RootLayout({
     themeCookie = 'light';
   }
 
-  const language = requestLanguage()
+  const language = await requestLanguage()
 
   return (
     <html lang={language} suppressHydrationWarning className={`${sans.variable} ${serif.variable} ${mono.variable} ${themeCookie === 'dark' ? 'dark' : 'light'}`} style={{ colorScheme: themeCookie as any }}>
@@ -52,11 +61,14 @@ export default async function RootLayout({
           <MotionProvider>
             <AuthProvider>
               <I18nProvider initialLanguage={language}>
+                <ProfilePhotoProvider>
                 {children}
                 {/* Client component that keeps the cookie in sync when theme changes */}
                 <ThemeCookieSync />
                 <Toaster />
+                <ServiceWorkerRegistration />
                 <SlowLoader />
+                </ProfilePhotoProvider>
               </I18nProvider>
             </AuthProvider>
           </MotionProvider>

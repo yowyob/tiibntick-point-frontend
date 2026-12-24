@@ -9,7 +9,8 @@ import { currentOwnedPoint } from "@/lib/bff/mine";
 export const dynamic = "force-dynamic";
 const TEAM = "/api/v1/gofp/relay-point-profiles/mine/team";
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const guard = await currentOwnedPoint(request, params.id);
     if (guard instanceof NextResponse) return guard;
@@ -20,7 +21,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const guard = await currentOwnedPoint(request, params.id);
     if (guard instanceof NextResponse) return guard;

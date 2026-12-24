@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 const ALLOWED = new Set(["autocomplete", "search", "nearby", "geocode", "reverse", "route", "style", "tiles"]);
 const coreUrl = () => (process.env.CORE_BACKEND_URL ?? "http://localhost:8080").replace(/\/+$/, "");
 
-async function relay(request: NextRequest, { params }: { params: { path: string[] } }) {
-  const path = params.path ?? [];
+async function relay(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  const path = (await params).path ?? [];
   // Pas de `..` ni de segment vide : un chemin qui sortirait de /maps n'est pas relayé.
   if (!ALLOWED.has(path[0] ?? "") || path.some((s) => !s || s === "." || s === "..")) {
     return NextResponse.json({ message: "Chemin de carte inconnu" }, { status: 404 });

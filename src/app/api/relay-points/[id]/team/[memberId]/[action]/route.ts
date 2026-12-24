@@ -8,7 +8,11 @@ const TEAM = "/api/v1/gofp/relay-point-profiles/mine/team";
 const ACTIONS = new Set(["revoke", "role"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function POST(request: NextRequest, { params }: { params: { id: string; memberId: string; action: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string; memberId: string; action: string }> }
+) {
+  const params = await props.params;
   if (!ACTIONS.has(params.action) || !UUID.test(params.memberId)) {
     return NextResponse.json({ success: false, error: "Introuvable" }, { status: 404 });
   }

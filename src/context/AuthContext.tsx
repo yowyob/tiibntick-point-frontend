@@ -52,11 +52,20 @@ interface AuthContextType {
   refreshUser: () => Promise<void>;
 }
 
+import { setCacheScope } from "@/lib/client/query-cache";
+import { purgeSnapshots } from "@/lib/client/offline-snapshots";
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Le cache des lectures est propre à la personne et à l'espace : tout changement (connexion, déconnexion, changement
+  // d'organisation) le vide, jamais de donnée d'une session servie à une autre.
+  useEffect(() => {
+    setCacheScope(user ? [user.id, user.tenantId, user.organizationId, user.agencyId].join(":") : "");
+  }, [user]);
 
   const login = (userData: User) => {
     setUser(userData);
@@ -68,6 +77,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = () => {
     const ending = user;
     setUser(null);
+    void purgeSnapshots(); // les copies locales des lectures ne survivent pas à la session
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("tiibntick_user");
     }
@@ -111,6 +121,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }).catch(() => undefined);
     const bounded = Promise.race([revocation, new Promise<void>((r) => setTimeout(r, 3000))]);
     setUser(null);
+    void purgeSnapshots();
     window.localStorage.removeItem("tiibntick_user");
     void bounded.then(() => {
       window.location.href = SWITCH_ACCOUNT_URL;

@@ -7,6 +7,7 @@ import { ArrowLeft, Inbox, KeyRound, Plus, Pause, Play, ScanLine, Store } from "
 import { ConsoleLink } from "@/components/shell/ConsoleLink";
 import { NotCurrent, needsCurrent } from "@/components/console/NotCurrent";
 import { ExpectedParcels } from "@/components/console/ExpectedParcels";
+import { PoolingLink } from "@/components/ui/pooling-link";
 import { FleetPanel } from "@/components/console/FleetPanel";
 import { TeamPanel } from "@/components/console/TeamPanel";
 import { ShipmentsPanel } from "@/components/console/ShipmentsPanel";
@@ -41,12 +42,13 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   const approved = point.status === RelayPointStatusBackend.APPROVED;
   const [modal, setModal] = useState<{ mode: HandoverMode; tracking?: string } | null>(null);
   const [toggling, setToggling] = useState(false);
-  const parcels = useQuery(() => getParcels(point.id), [point.id, epoch, approved]);
-  const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"]);
-  const hours = useQuery(() => getHours(point.id), [point.id, epoch, view === "hours"]);
-  const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"]);
+  const parcels = useQuery(() => getParcels(point.id), [point.id, epoch, approved], { key: `parcels:${point.id}`, staleMs: 10_000, offline: true });
+  const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"], { key: `expected:${point.id}`, staleMs: 10_000, offline: true });
+  const hours = useQuery(() => getHours(point.id), [point.id, epoch, view === "hours"], { key: `hours:${point.id}`, staleMs: 60_000, offline: true });
+  const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"], { key: `pricing:${point.id}`, staleMs: 60_000, offline: true });
   // ce que l'appelant est sur ce point (propriétaire, gestionnaire, opérateur, chauffeur) : seul le Core décide, ceci masque
   const place = useQuery(() => myPlace(), [point.id, epoch, current]);
+  const copyDate = [parcels.savedAt, expected.savedAt, hours.savedAt, pricing.savedAt].filter((d): d is number => d !== null).sort((a, b) => a - b)[0] ?? null;
   const visibleViews = MANAGER_VIEWS.filter((v) => canSee(current ? place.data : null, v));
 
   const atHub = (parcels.data ?? []).filter((p: RelayParcelEntry) => p.status === "AT_HUB");
@@ -66,6 +68,11 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   return (
     <motion.div key={point.id} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease: EASE }}>
       <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink"><ArrowLeft size={15} aria-hidden />{t("manager.back")}</button>
+      {copyDate !== null && (
+        <p role="status" data-testid="stale-copy" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+          {t("manager.offline_copy", { date: new Date(copyDate).toLocaleString() })}
+        </p>
+      )}
       <PageHeader
         eyebrow={<span className="inline-flex items-center gap-2"><Tag className="normal-case tracking-normal">{t(`apply.type.${point.type}`)}</Tag>{current && <Tag tone="info" className="normal-case tracking-normal">{t("manager.point.current")}</Tag>}</span>}
         title={point.name}
@@ -142,11 +149,14 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               <TeamPanel point={point} enabled={approved} epoch={epoch} place={current ? place.data ?? null : null} onSwitched={onChanged} />
             )}
             {view === "expected" && (
+              <div className="space-y-3">
+              <PoolingLink />
               <Panel title={t("manager.expected.title")} description={t("manager.expected.text")} flush>
                 {expected.error && needsCurrent(expected.error) ? <NotCurrent point={point} onSwitched={onChanged} /> : (
                   <AsyncBlock query={expected} skeleton={<div className="p-5"><SkeletonLines lines={3} /></div>}>{(list) => <ExpectedParcels items={list} />}</AsyncBlock>
                 )}
               </Panel>
+              </div>
             )}
             {view === "hours" && (
               hours.error && needsCurrent(hours.error) ? <Panel title={t("manager.hours.title")} flush><NotCurrent point={point} onSwitched={onChanged} /></Panel> : (

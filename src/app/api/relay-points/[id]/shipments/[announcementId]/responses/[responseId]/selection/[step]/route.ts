@@ -10,7 +10,11 @@ import { currentOwnedPoint } from "@/lib/bff/mine";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function POST(request: NextRequest, { params }: { params: { id: string; announcementId: string; responseId: string; step: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string; announcementId: string; responseId: string; step: string }> }
+) {
+  const params = await props.params;
   if ((params.step !== "challenge" && params.step !== "confirm") || !UUID.test(params.responseId) || !UUID.test(params.announcementId)) {
     return NextResponse.json({ success: false, error: "Introuvable" }, { status: 404 });
   }

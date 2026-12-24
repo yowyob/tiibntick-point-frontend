@@ -9,7 +9,8 @@ import { currentRelayPoint, ownedRelayPoint } from "@/lib/bff/mine";
  */
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const authorization = forwardedAuth(request);
   if (!authorization) return NextResponse.json({ success: false, error: "Non authentifié" }, { status: 401 });
   try {

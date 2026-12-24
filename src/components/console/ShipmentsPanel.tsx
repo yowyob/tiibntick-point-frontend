@@ -1,5 +1,6 @@
 "use client";
 
+import { TrackLink } from "@/components/ui/track-link";
 import { PackagePlus, PackageSearch, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NewShipmentDialog } from "@/components/console/shipments/NewShipmentDialog";
@@ -22,8 +23,8 @@ import type { Shipment } from "@/types/shipments";
 export function ShipmentsPanel({ point, enabled, epoch, onChanged, canCreate = true, canSelect = true }: { point: RelayPoint; enabled: boolean; epoch: number; onChanged: () => void; canCreate?: boolean; canSelect?: boolean }) {
   const t = useT();
   const { language } = useI18n();
-  const shipments = useQuery(() => listShipments(point.id), [point.id, epoch, enabled]);
-  const drivers = useQuery(() => fleetDrivers(point.id).catch(() => []), [point.id, epoch, enabled]);
+  const shipments = useQuery(() => listShipments(point.id), [point.id, epoch, enabled], { key: `shipments:${point.id}` });
+  const drivers = useQuery(() => fleetDrivers(point.id).catch(() => []), [point.id, epoch, enabled], { key: `shipments-drivers:${point.id}` });
   const [creating, setCreating] = useState(false);
   const [viewing, setViewing] = useState<Shipment | null>(null);
   const ownDrivers = useMemo(() => new Set((drivers.data ?? []).map((d) => d.id)), [drivers.data]);
@@ -49,7 +50,7 @@ export function ShipmentsPanel({ point, enabled, epoch, onChanged, canCreate = t
                   <tbody>
                     {[...list].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")).map((s) => (
                       <tr key={s.id} className="border-b border-hair last:border-0">
-                        <td className="px-5 py-3"><span className="block font-medium text-ink">{s.title}</span>{s.trackingCode && <span className="font-mono text-[12px] text-mute">{s.trackingCode}</span>}</td>
+                        <td className="px-5 py-3"><span className="block font-medium text-ink">{s.title}</span>{s.trackingCode && <span className="mt-1 flex flex-wrap items-center gap-2"><span className="font-mono text-[12px] text-mute">{s.trackingCode}</span><TrackLink code={s.trackingCode} /></span>}</td>
                         <td className="px-3 py-3 text-mute">{[s.recipientFirstName, s.recipientLastName].filter(Boolean).join(" ") || "—"}</td>
                         <td className="px-3 py-3"><Status value={s.status} label={t(`shipment.status.${s.status}`) === `shipment.status.${s.status}` ? s.status : t(`shipment.status.${s.status}`)} /></td>
                         <td className="tnum px-3 py-3 text-mute">{fmt(s.createdAt)}</td>

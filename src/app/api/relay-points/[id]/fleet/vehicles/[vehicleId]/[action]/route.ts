@@ -14,7 +14,11 @@ const ACTIONS: Record<string, string> = {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function POST(request: NextRequest, { params }: { params: { id: string; vehicleId: string; action: string } }) {
+export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string; vehicleId: string; action: string }> }
+) {
+  const params = await props.params;
   const path = ACTIONS[params.action];
   if (!path || !UUID.test(params.vehicleId)) return NextResponse.json({ success: false, error: "Introuvable" }, { status: 404 });
   try {

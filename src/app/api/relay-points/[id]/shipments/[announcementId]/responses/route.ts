@@ -9,7 +9,11 @@ import { currentOwnedPoint } from "@/lib/bff/mine";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function GET(request: NextRequest, { params }: { params: { id: string; announcementId: string } }) {
+export async function GET(
+  request: NextRequest,
+  props: { params: Promise<{ id: string; announcementId: string }> }
+) {
+  const params = await props.params;
   if (!UUID.test(params.announcementId)) return NextResponse.json({ success: false, error: "Envoi introuvable" }, { status: 404 });
   try {
     const guard = await currentOwnedPoint(request, params.id);

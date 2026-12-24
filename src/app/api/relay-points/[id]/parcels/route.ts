@@ -36,7 +36,8 @@ function toParcelEntry(deposit: RelayDepositDTO): RelayParcelEntry {
   };
 }
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!forwardedAuth(request)) return NextResponse.json({ success: false, error: "Non authentifié" }, { status: 401 });
   try {
     const point = await ownedRelayPoint(request, params.id);

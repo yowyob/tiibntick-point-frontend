@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/context/I18nContext";
 import { AppLauncher } from "@/components/shell/AppLauncher";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { ProfileMenu } from "@/components/shell/ProfileMenu";
 import { Brand } from "@/components/ui/brand";
 import { SkeletonPage } from "@/components/ui/states";
 import { canSee } from "@/lib/place";
@@ -91,9 +91,9 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
         <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/85 px-4 backdrop-blur sm:px-8">
           <Link href="/" className="md:hidden" aria-label={t("landing.nav.home")}><Brand tag="" /></Link>
           <div className="ml-auto flex items-center gap-1.5">
-            <LanguageSwitcher />
-            <ThemeToggle />
             <AppLauncher />
+            <NotificationBell />
+            <ProfileMenu name={name} email={user.email} space={t("account.space")} onProfile={() => router.push("/rp-manager/account")} onSettings={() => router.push("/rp-manager/account#settings")} onSwitchAccount={switchAccount} onLogout={logout} />
           </div>
         </div>
         <div className="w-full">{children}</div>

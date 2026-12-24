@@ -25,7 +25,7 @@ import type { Place, TeamMember } from "@/types/team";
 export function TeamPanel({ point, enabled, epoch, place, onSwitched }: { point: RelayPoint; enabled: boolean; epoch: number; place: Place | null; onSwitched: () => void }) {
   const t = useT();
   const pointId = point.id;
-  const team = useQuery(() => listTeam(pointId), [pointId, epoch, enabled]);
+  const team = useQuery(() => listTeam(pointId), [pointId, epoch, enabled], { key: `team:${pointId}` });
   const [adding, setAdding] = useState(false);
   const [acting, setActing] = useState<{ action: MemberAction; member: TeamMember } | null>(null);
   const manage = can(place, "relay-point-team:manage");

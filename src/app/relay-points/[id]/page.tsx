@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, use } from "react";
 import { ArrowLeft, Boxes, MapPin, Phone, Ruler } from "lucide-react";
 import { getRelayPointDetail, type RelayPointDetail } from "@/services/relayPointService";
 import { CapacityBadge, Occupancy, RelayStatusBadge } from "@/components/relay/RelayStatusBadge";
@@ -14,7 +14,8 @@ import { useT } from "@/context/I18nContext";
 
 const MapView = dynamic(() => import("@/components/MapView"), { ssr: false, loading: () => <div className="skeleton h-72 w-full rounded-xl" /> });
 
-export default function RelayPointDetailPage({ params }: { params: { id: string } }) {
+export default function RelayPointDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const t = useT();
   const [point, setPoint] = useState<RelayPointDetail | null>(null);
   const [error, setError] = useState<unknown>(null);

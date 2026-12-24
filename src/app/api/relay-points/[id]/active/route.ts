@@ -6,7 +6,8 @@ import { ownedRelayPoint } from "@/lib/bff/mine";
  * Ouvrir ou mettre en pause son point relais : `PATCH /api/v1/gofp/relay-point-profiles/{id}/active?active=`.
  * Un point en pause n'est plus proposé aux expéditeurs ; il n'est proposé qu'une fois approuvé.
  */
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const authorization = forwardedAuth(request);
   if (!authorization) return NextResponse.json({ success: false, error: "Non authentifié" }, { status: 401 });
   const body = await request.json().catch(() => null);

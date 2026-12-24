@@ -23,7 +23,8 @@ async function guarded(request: NextRequest, id: string): Promise<{ response: Ne
   return { authorization };
 }
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   try {
     const g = await guarded(request, params.id);
     if ("response" in g) return g.response;
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const week = await request.json().catch(() => null);
   if (!Array.isArray(week)) {
     return NextResponse.json({ success: false, error: "La semaine d'horaires est une liste" }, { status: 400 });

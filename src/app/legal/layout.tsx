@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { LegalShell } from '@/components/legal/LegalShell'
 import { serverTranslator } from '@/i18n/server'
 
-export function generateMetadata(): Metadata {
-  const t = serverTranslator()
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await serverTranslator()
   return { title: t('legal.layout.meta_title'), description: t('legal.layout.meta_description') }
 }
 
