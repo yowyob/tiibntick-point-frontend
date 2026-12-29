@@ -21,7 +21,7 @@ import type {
 //   delivery -> announcement -> clientId.
 // - pickupParcel: REAL, via ../../app/api/handovers/pickup/route.ts. Looks up
 //   the RelayDeposit by relayPointId + matching packetId (== trackingNumber),
-//   then `PATCH /api/relay-deposits/{id}/retrieve?otpCode=`.
+//   then `PATCH /api/relay-deposits/{id}/retrieve` with `{ otpCode }` in the body.
 // - submitProofOfDelivery: REAL, via ../../app/api/proof-of-delivery/route.ts.
 //   Uploads photoBase64/signature to `POST /api/v1/media/evidence`
 //   (tnt-media-core, shared infra, no Core change needed) to get a fileId,

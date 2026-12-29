@@ -1,7 +1,8 @@
 "use client";
 
-import { KeyRound, PackageCheck, TriangleAlert } from "lucide-react";
+import { BellRing, KeyRound, MessageSquare, PackageCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import type { DeskTab } from "@/components/parcel/ParcelDeskDialog";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/layout";
 import { NoResults } from "@/components/ui/states";
@@ -16,7 +17,7 @@ import type { RelayParcelEntry, RelayPointPricingPolicy } from "@/types/relayPoi
  * déclare la livraison non retirée et crée le retour vers l'expéditeur : le point ne paie jamais ce retour, et peut
  * encore remettre le colis tant qu'il est là.
  */
-export function UnretrievedParcels({ parcels, pricing, onPickup }: { parcels: RelayParcelEntry[]; pricing: RelayPointPricingPolicy | null; onPickup: (p: RelayParcelEntry) => void }) {
+export function UnretrievedParcels({ parcels, pricing, onPickup, onDesk }: { parcels: RelayParcelEntry[]; pricing: RelayPointPricingPolicy | null; onPickup: (p: RelayParcelEntry) => void; onDesk?: (p: RelayParcelEntry, tab: DeskTab) => void }) {
   const t = useT();
   const { language } = useI18n();
   const [only, setOnly] = useState(false);
@@ -31,6 +32,13 @@ export function UnretrievedParcels({ parcels, pricing, onPickup }: { parcels: Re
         {!pricing && <Notice tone="info" title={t("unretrieved.no_policy")}>{t("unretrieved.no_policy_text")}</Notice>}
         {pricing && <p className="text-[13px] text-mute">{t("unretrieved.policy", { days: pricing.gracePeriodDays, penalty: money(pricing.penaltyPerDay, pricing.currency) })}</p>}
         <Notice tone="info" title={t("unretrieved.what_happens")}>{t("unretrieved.what_happens_text")}</Notice>
+        <div className="flex items-start gap-3 rounded-xl border border-line bg-sunken px-4 py-3.5" data-testid="hold-reminders">
+          <BellRing size={16} className="mt-0.5 shrink-0 text-info" aria-hidden />
+          <div className="min-w-0 text-[13.5px] leading-relaxed">
+            <p className="font-medium text-ink">{t("unretrieved.reminders_title")}</p>
+            <p className="mt-0.5 text-mute">{t("unretrieved.reminders_text")}</p>
+          </div>
+        </div>
       </div>
       {rows.length === 0 ? (
         <EmptyState icon={<PackageCheck size={20} aria-hidden />} title={t("unretrieved.empty.title")}>{t("unretrieved.empty.text")}</EmptyState>
@@ -61,7 +69,12 @@ export function UnretrievedParcels({ parcels, pricing, onPickup }: { parcels: Re
                           : <Status value="ACTIVE" tone="ok" label={t("unretrieved.state.ok")} />}
                       </td>
                       <td className="tnum px-3 py-3 text-mute">{r.parcel.penaltyFee ? money(r.parcel.penaltyFee, r.parcel.currency) : r.parcel.storageFee ? money(r.parcel.storageFee, r.parcel.currency) : "—"}</td>
-                      <td className="px-5 py-3 text-right"><Button size="sm" variant="outline" onClick={() => onPickup(r.parcel)}><KeyRound />{t("manager.action.pickup")}</Button></td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          {onDesk && <Button size="sm" variant="ghost" onClick={() => onDesk(r.parcel, "messages")}><MessageSquare />{t("parcel.desk.messages")}</Button>}
+                          <Button size="sm" variant="outline" onClick={() => onPickup(r.parcel)}><KeyRound />{t("manager.action.pickup")}</Button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -54,6 +54,11 @@ Tout passe par le BFF (`src/app/api/relay-points/[id]/…`), qui vérifie que le
 | Flotte | véhicules du point, conducteur, maintenance, mise hors service | `/relay-point-profiles/mine/fleet/**` |
 | Horaires, Frais | réglages du point | `/mine/opening-hours`, `/pricing` |
 
+| Codes du guichet, messagerie du colis | pour un colis attendu ou stocké : code de **dépôt** / de **sortie** du guichet (masqué, lu au clic, jamais gardé), « Envoyer au livreur » avec avertissement, fils par paire avec bulles CODE | `/api/relay-handovers/codes` (POST pour créer, GET `issue=false` pour relire), `/api/v1/parcel-codes/**`, `/api/v1/chat/PARCEL/**` |
+| Mon compte | bandeau de sanction (restreint, suspendu, banni), message au support, vérification d'identité | `/api/v1/users/me`, `/users/me/support-message`, `/media/evidence`, `/kyc/submit` |
+
+Codes de remise : 6 chiffres. Le guichet détient le code de dépôt et le code de sortie ; le code de livraison est tapé à la remise (jamais accepté dans un relais intermédiaire, 409 `NOT_DESTINATION_RELAY`). Cinq essais faux bloquent l'étape 15 minutes (429 `HANDOVER_CODE_BLOCKED`) : la fenêtre de remise affiche un compte à rebours. Aucun code n'est mis en cache, stocké sur l'appareil ni écrit dans un journal (réponses `no-store`, masquage automatique après 20 s ou au passage en arrière-plan).
+
 Limites connues : l'échéance de garde officielle d'un colis n'est pas exposée au point (la vue « Non retirés » s'appuie sur les jours gratuits) ; la liste des envois est celle du compte, une annonce ne pouvant pas être rattachée à un point précis ; le personnel du point (`/api/v1/relay-operators`) n'a pas d'écran.
 
 ## Deux portails Yowyob

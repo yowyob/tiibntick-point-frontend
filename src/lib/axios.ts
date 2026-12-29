@@ -1,6 +1,7 @@
 import axios from "axios";
 import { freshAccessToken } from "@/lib/sessionRefresh";
 import { begin, end } from "@/lib/client/activity";
+import { emitRefusal, readRefusal } from "@/lib/account";
 
 // Relative base URL: requests hit this app's own Next.js route handlers
 // (src/app/api/**), which ARE the BFF (TypeScript, lives in this repo) and are
@@ -36,6 +37,9 @@ axiosInstance.interceptors.response.use(
   },
   (error) => {
     end((error?.config as Tracked | undefined)?._trackId);
+    // Compte restreint, suspendu ou banni, ou identité à vérifier : l'écran l'explique (l'erreur continue son chemin).
+    const refusal = readRefusal(error);
+    if (refusal) emitRefusal(refusal);
     return Promise.reject(error);
   },
 );

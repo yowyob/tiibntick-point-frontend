@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { DepositRequest, RelayParcelEntry } from "@/types/relayPoint";
-import { coreFetch, forwardedAuth } from "@/lib/bff/coreBackend";
+import { CoreBackendError, coreErrorResponse, coreFetch, forwardedAuth } from "@/lib/bff/coreBackend";
 import { flattenAnnouncement } from "@/lib/addressMapping";
 
 // Real backend: no manual "deposit" endpoint exists — RelayDepositUseCase.
@@ -30,6 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     const authorization = forwardedAuth(request);
+    if (!authorization) return NextResponse.json({ success: false, error: "Non authentifié", message: "Connexion requise" }, { status: 401 });
     const deliveryId = body.trackingNumber;
 
     const delivery = await coreFetch<DeliveryDTO>(`/api/v1/deliveries/${deliveryId}`, {
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
     };
     return NextResponse.json({ success: true, data: parcel });
   } catch (error) {
+    if (error instanceof CoreBackendError) return coreErrorResponse(error);
     const message =
       error instanceof Error
         ? error.message

@@ -1,6 +1,7 @@
 import axios from "@/lib/axios";
 import { freshAccessToken } from "@/lib/sessionRefresh";
 import { SESSION_UPDATED_EVENT, USER_STORAGE_KEY, type User } from "@/context/AuthContext";
+import { normalizeStorage, type StorageEntry } from "@/lib/storage";
 import type { RelayParcelEntry, RelayPoint, RelayPointPricingPolicy } from "@/types/relayPoint";
 
 /**
@@ -25,6 +26,25 @@ export interface ExpectedParcel {
   recipientFirstName?: string | null;
   recipientLastName?: string | null;
   createdAt?: string | null;
+  /** Comment le destinataire est joint : ACCOUNT, EXTERNAL ou NO_CONTACT (le Core peut en ajouter ; inconnu = non affiché). */
+  recipientMode?: string | null;
+  /** État du contact du destinataire : ACCOUNT (compte TiiBnTick), CONTACT (adresse ou numéro donné), NONE (personne à joindre). Le contact lui-même n'est jamais donné. */
+  recipientContact?: RecipientContact | null;
+}
+
+export type RecipientContact = "ACCOUNT" | "CONTACT" | "NONE";
+
+export interface Closure { id: string; startsOn: string; endsOn: string; label?: string | null; reason?: string | null }
+/** Calendrier d'un point relais, tel que l'écran le lit (voir `lib/bff/schedule.ts`). */
+export interface Schedule {
+  timezone: string;
+  /** Aucun horaire déclaré : le relais est toujours ouvert. */
+  declared: boolean;
+  hours: OpeningHour[];
+  closures: Closure[];
+  openNow: boolean;
+  nextOpening: string | null;
+  closedBecause: string | null;
 }
 
 /** Une ligne d'horaires du Core : `dayOfWeek` MONDAY…SUNDAY, heures « HH:mm ». */
@@ -46,13 +66,44 @@ export async function getParcels(pointId: string): Promise<RelayParcelEntry[]> {
   return data(await axios.get(`/api/relay-points/${pointId}/parcels`));
 }
 export async function getExpected(pointId: string): Promise<ExpectedParcel[]> {
-  return data(await axios.get(`/api/relay-points/${pointId}/expected-parcels`));
+  const list = data<unknown[]>(await axios.get(`/api/relay-points/${pointId}/expected-parcels`));
+  return (Array.isArray(list) ? list : []).map(normalizeExpected);
 }
-export async function getHours(pointId: string): Promise<OpeningHour[]> {
-  return data(await axios.get(`/api/relay-points/${pointId}/opening-hours`));
+
+/** Un colis attendu : l'état du contact n'est repris que s'il est connu (ACCOUNT, CONTACT, NONE), jamais deviné. */
+export function normalizeExpected(raw: unknown): ExpectedParcel {
+  const p = (raw && typeof raw === "object" ? raw : {}) as ExpectedParcel & Record<string, unknown>;
+  const contact = p.recipientContact === "ACCOUNT" || p.recipientContact === "CONTACT" || p.recipientContact === "NONE" ? p.recipientContact : null;
+  return { ...p, recipientMode: typeof p.recipientMode === "string" && p.recipientMode ? p.recipientMode : null, recipientContact: contact };
 }
-export async function saveHours(pointId: string, week: OpeningHour[]): Promise<OpeningHour[]> {
-  return data(await axios.put(`/api/relay-points/${pointId}/opening-hours`, week));
+
+/** Fin de garde et rappels des colis déposés à ce point (route nouvelle du Core ; aucun contact dans la réponse). */
+export async function getStorage(pointId: string): Promise<StorageEntry[]> {
+  const res = await axios.get(`/api/relay-points/${pointId}/storage`, { headers: { "Cache-Control": "no-store" } });
+  return normalizeStorage(res.data);
+}
+
+/** Fin de garde et rappels des colis déposés à tous les points de la personne. */
+export async function getMyStorage(): Promise<StorageEntry[]> {
+  const res = await axios.get("/api/relay-points/mine/storage", { headers: { "Cache-Control": "no-store" } });
+  return normalizeStorage(res.data);
+}
+/**
+ * Calendrier que le guichet applique (horaires avec fuseau, fermetures, ouvert maintenant) : `/api/relay-points/{id}/schedule`
+ * → `GET|PUT …/mine/schedule` ; fermetures : `POST …/closures`, `DELETE …/closures/{closureId}`. Les anciens horaires
+ * `…/mine/opening-hours` ne sont que descriptifs : un point doit les redéclarer ici pour qu'ils soient appliqués.
+ */
+export async function getSchedule(pointId: string): Promise<Schedule> {
+  return data(await axios.get(`/api/relay-points/${pointId}/schedule`, { headers: { "Cache-Control": "no-store" } }));
+}
+export async function saveSchedule(pointId: string, timezone: string, week: OpeningHour[]): Promise<Schedule> {
+  return data(await axios.put(`/api/relay-points/${pointId}/schedule`, { timezone, hours: week }));
+}
+export async function addClosure(pointId: string, closure: { startsOn: string; endsOn: string; label?: string; reason?: string }): Promise<void> {
+  await axios.post(`/api/relay-points/${pointId}/closures`, closure);
+}
+export async function removeClosure(pointId: string, closureId: string): Promise<void> {
+  await axios.delete(`/api/relay-points/${pointId}/closures/${closureId}`);
 }
 export async function getPricing(pointId: string): Promise<RelayPointPricingPolicy | null> {
   try {
@@ -72,7 +123,7 @@ export async function setPointActive(pointId: string, active: boolean) {
 export async function deposit(body: { trackingNumber: string; relayPointId: string; driverId: string; verificationMethod: string; verificationReference?: string }) {
   return data(await axios.post("/api/handovers/deposit", body));
 }
-export async function pickup(body: { trackingNumber: string; relayPointId: string; recipientOtp: string }) {
+export async function pickup(body: { trackingNumber: string; relayPointId: string; recipientOtp: string; overrideReason?: string }) {
   return data(await axios.post("/api/handovers/pickup", body));
 }
 

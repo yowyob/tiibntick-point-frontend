@@ -143,6 +143,8 @@ export interface PickupRequest {
   trackingNumber: string;
   relayPointId: string;
   recipientOtp: string;
+  /** Motif pour passer outre une fermeture du relais (3 à 500 caractères, journalisé) ; réservé au personnel du relais. */
+  overrideReason?: string;
 }
 
 export interface RelayOwnerSession {

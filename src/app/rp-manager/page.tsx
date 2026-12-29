@@ -13,6 +13,7 @@ import { TeamPanel } from "@/components/console/TeamPanel";
 import { ShipmentsPanel } from "@/components/console/ShipmentsPanel";
 import { UnretrievedParcels } from "@/components/console/UnretrievedParcels";
 import { HandoverDialog, type HandoverMode } from "@/components/console/HandoverDialog";
+import { ParcelDeskDialog, type DeskTab } from "@/components/parcel/ParcelDeskDialog";
 import { HoursEditor } from "@/components/console/HoursEditor";
 import { ParcelTable } from "@/components/console/ParcelTable";
 import { PointCard } from "@/components/console/PointCard";
@@ -29,9 +30,9 @@ import { useToast } from "@/hooks/use-toast";
 import { errorText } from "@/lib/client/errors";
 import { useQuery } from "@/lib/client/use-query";
 import { cn } from "@/lib/utils";
-import { getExpected, getHours, getMe, getParcels, getPricing, setPointActive, switchToPoint } from "@/services/managerService";
+import { getExpected, getSchedule, getMe, getParcels, getPricing, getStorage, setPointActive, switchToPoint } from "@/services/managerService";
 import { RelayPointStatusBackend, type RelayParcelEntry, type RelayPoint } from "@/types/relayPoint";
-import { MANAGER_VIEWS, type ManagerView } from "@/lib/managerViews";
+import { MANAGER_VIEWS, VIEW_EVENT, type ManagerView } from "@/lib/managerViews";
 import { can, canSee } from "@/lib/place";
 import { myPlace } from "@/services/teamService";
 
@@ -42,13 +43,15 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   const approved = point.status === RelayPointStatusBackend.APPROVED;
   const [modal, setModal] = useState<{ mode: HandoverMode; tracking?: string } | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [desk, setDesk] = useState<{ parcelId: string; label: string; tab: DeskTab } | null>(null);
   const parcels = useQuery(() => getParcels(point.id), [point.id, epoch, approved], { key: `parcels:${point.id}`, staleMs: 10_000, offline: true });
+  const storage = useQuery(() => getStorage(point.id), [point.id, epoch, approved, view === "stock"], { key: `storage:${point.id}`, staleMs: 10_000, offline: true });
   const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"], { key: `expected:${point.id}`, staleMs: 10_000, offline: true });
-  const hours = useQuery(() => getHours(point.id), [point.id, epoch, view === "hours"], { key: `hours:${point.id}`, staleMs: 60_000, offline: true });
+  const hours = useQuery(() => getSchedule(point.id), [point.id, epoch, view === "hours"], { key: `schedule:${point.id}`, staleMs: 60_000, offline: true });
   const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"], { key: `pricing:${point.id}`, staleMs: 60_000, offline: true });
   // ce que l'appelant est sur ce point (propriétaire, gestionnaire, opérateur, chauffeur) : seul le Core décide, ceci masque
   const place = useQuery(() => myPlace(), [point.id, epoch, current]);
-  const copyDate = [parcels.savedAt, expected.savedAt, hours.savedAt, pricing.savedAt].filter((d): d is number => d !== null).sort((a, b) => a - b)[0] ?? null;
+  const copyDate = [parcels.savedAt, storage.savedAt, expected.savedAt, hours.savedAt, pricing.savedAt].filter((d): d is number => d !== null).sort((a, b) => a - b)[0] ?? null;
   const visibleViews = MANAGER_VIEWS.filter((v) => canSee(current ? place.data : null, v));
 
   const atHub = (parcels.data ?? []).filter((p: RelayParcelEntry) => p.status === "AT_HUB");
@@ -125,7 +128,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               <Panel title={t("manager.stock.title")} description={t("manager.stock.text")} flush>
                 {!approved ? <EmptyState icon={<Store size={20} aria-hidden />} title={t("manager.stock.not_yet")}>{t("manager.stock.not_yet_text")}</EmptyState> : (
                   <AsyncBlock query={parcels} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
-                    {(list) => <ParcelTable parcels={list} onDeposit={() => setModal({ mode: "deposit" })} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} />}
+                    {(list) => <ParcelTable storage={{ entries: storage.data, loading: storage.loading, error: storage.error, reload: storage.reload }} parcels={list} onDeposit={() => setModal({ mode: "deposit" })} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} onDesk={(p, tab) => setDesk({ parcelId: p.trackingNumber, label: `${t("parcel.desk.parcel")} ${p.trackingNumber.slice(0, 8)}…`, tab })} />}
                   </AsyncBlock>
                 )}
               </Panel>
@@ -134,7 +137,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               <Panel title={t("unretrieved.title")} description={t("unretrieved.text")} flush>
                 {!approved ? <EmptyState icon={<Store size={20} aria-hidden />} title={t("manager.stock.not_yet")}>{t("manager.stock.not_yet_text")}</EmptyState> : (
                   <AsyncBlock query={parcels} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
-                    {(list) => <UnretrievedParcels parcels={list} pricing={pricing.data ?? null} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} />}
+                    {(list) => <UnretrievedParcels parcels={list} pricing={pricing.data ?? null} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} onDesk={(p, tab) => setDesk({ parcelId: p.trackingNumber, label: `${t("parcel.desk.parcel")} ${p.trackingNumber.slice(0, 8)}…`, tab })} />}
                   </AsyncBlock>
                 )}
               </Panel>
@@ -153,14 +156,14 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               <PoolingLink />
               <Panel title={t("manager.expected.title")} description={t("manager.expected.text")} flush>
                 {expected.error && needsCurrent(expected.error) ? <NotCurrent point={point} onSwitched={onChanged} /> : (
-                  <AsyncBlock query={expected} skeleton={<div className="p-5"><SkeletonLines lines={3} /></div>}>{(list) => <ExpectedParcels items={list} />}</AsyncBlock>
+                  <AsyncBlock query={expected} skeleton={<div className="p-5"><SkeletonLines lines={3} /></div>}>{(list) => <ExpectedParcels items={list} onDesk={(p, tab) => setDesk({ parcelId: p.deliveryNeedId, label: p.title || t("manager.expected.untitled"), tab })} />}</AsyncBlock>
                 )}
               </Panel>
               </div>
             )}
             {view === "hours" && (
               hours.error && needsCurrent(hours.error) ? <Panel title={t("manager.hours.title")} flush><NotCurrent point={point} onSwitched={onChanged} /></Panel> : (
-                <AsyncBlock query={hours} skeleton={<SkeletonLines lines={6} />}>{(list) => <HoursEditor pointId={point.id} initial={list} />}</AsyncBlock>
+                <AsyncBlock query={hours} skeleton={<SkeletonLines lines={6} />}>{(list) => <HoursEditor pointId={point.id} initial={list} onChanged={onChanged} />}</AsyncBlock>
               )
             )}
             {view === "pricing" && (
@@ -170,7 +173,9 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
         </AnimatePresence>
       </div>
 
-      <HandoverDialog mode={modal?.mode ?? null} trackingNumber={modal?.tracking} relayPointId={point.id} onClose={() => setModal(null)} onDone={() => { parcels.reload(); onChanged(); }} />
+      <HandoverDialog mode={modal?.mode ?? null} trackingNumber={modal?.tracking} relayPointId={point.id} onClose={() => setModal(null)} onDone={() => { parcels.reload(); onChanged(); }}
+        onMessages={(tracking) => { setModal(null); setDesk({ parcelId: tracking, label: `${t("parcel.desk.parcel")} ${tracking.slice(0, 8)}…`, tab: "messages" }); }} />
+      <ParcelDeskDialog target={desk} relayPointId={point.id} onClose={() => setDesk(null)} />
     </motion.div>
   );
 }
@@ -182,20 +187,25 @@ export default function ManagerPage() {
   const me = useQuery(getMe, [epoch]);
   const [pointId, setPointId] = useState<string | null>(null);
   const [view, setView] = useState<ManagerView>("stock");
+  // Un onglet du menu a été choisi (adresse #stock…) : même sans point relais, la page de l'onglet s'affiche et dit pourquoi elle est vide.
+  const [tabAsked, setTabAsked] = useState(false);
 
   // Le fragment d'adresse (#stock, #expected…) choisit la vue ; la barre latérale y renvoie.
   useEffect(() => {
-    const read = () => { const h = window.location.hash.replace("#", ""); if (isView(h)) { setView(h); setPointId((p) => p ?? "auto"); } };
+    const read = () => { const h = window.location.hash.replace("#", ""); if (isView(h)) { setView(h); setTabAsked(true); setPointId((p) => p ?? "auto"); } };
     read();
-    window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    // « Mes points » (adresse sans ancre) ramène à la liste des points.
+    const back = () => { if (!window.location.hash) { setPointId(null); setTabAsked(false); } else read(); };
+    window.addEventListener("hashchange", back);
+    window.addEventListener(VIEW_EVENT, back);
+    return () => { window.removeEventListener("hashchange", back); window.removeEventListener(VIEW_EVENT, back); };
   }, []);
 
   const points = me.data?.relayPoints ?? [];
   const resolvedId = pointId === "auto" ? me.data?.currentRelayPointId ?? points[0]?.id ?? null : pointId;
   const selected = points.find((p) => p.id === resolvedId) ?? null;
   const pick = useCallback((id: string | null) => { setPointId(id); if (!id && window.location.hash) history.replaceState(null, "", window.location.pathname); }, []);
-  const changeView = (v: ManagerView) => { setView(v); history.replaceState(null, "", `#${v}`); };
+  const changeView = (v: ManagerView) => { setView(v); history.replaceState(null, "", `#${v}`); window.dispatchEvent(new Event(VIEW_EVENT)); };
   const reload = () => { setEpoch((e) => e + 1); };
 
   const totals = useMemo(() => ({
@@ -209,6 +219,22 @@ export default function ManagerPage() {
       <AnimatePresence mode="wait" initial={false}>
         {selected ? (
           <PointDashboard key={selected.id} point={selected} current={selected.id === me.data?.currentRelayPointId} view={view} onView={changeView} onBack={() => pick(null)} epoch={epoch} onChanged={reload} />
+        ) : tabAsked && me.data !== undefined && points.length === 0 ? (
+          <motion.div key="no-point" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease: EASE }}>
+            <PageHeader eyebrow={t("manager.eyebrow")} title={t(`manager.nav.${view}`)} description={t("manager.noview.text")} />
+            <div className="rounded-xl border border-dashed border-line bg-panel">
+              <EmptyState icon={<Inbox size={20} aria-hidden />} title={t("manager.noview.title")}
+                action={<div className="flex flex-wrap justify-center gap-2">
+                  <Link href="/relay-points/postuler" className={buttonVariants()}><Plus />{t("manager.apply")}</Link>
+                  <Link href="/rp-manager" onClick={(e) => { e.preventDefault(); history.pushState(null, "", "/rp-manager"); window.dispatchEvent(new Event(VIEW_EVENT)); }} className={buttonVariants({ variant: "outline" })}>{t("manager.nav.my_points")}</Link>
+                </div>} />
+            </div>
+          </motion.div>
+        ) : tabAsked && me.error && me.data === undefined ? (
+          <motion.div key="no-data" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <PageHeader eyebrow={t("manager.eyebrow")} title={t(`manager.nav.${view}`)} />
+            <ErrorState error={me.error} onRetry={me.reload} retrying={me.loading} />
+          </motion.div>
         ) : (
           <motion.div key="overview" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.3, ease: EASE }}>
             <PageHeader

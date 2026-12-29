@@ -12,6 +12,7 @@ const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['nor
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono-ui', display: 'swap' })
 import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/context/AuthContext'
+import { AccountProvider } from '@/context/AccountContext'
 import { ProfilePhotoProvider } from '@/context/ProfilePhotoContext'
 import { cookies } from 'next/headers'
 import ThemeCookieSync from '@/components/theme-cookie-sync'
@@ -61,6 +62,7 @@ export default async function RootLayout({
           <MotionProvider>
             <AuthProvider>
               <I18nProvider initialLanguage={language}>
+                <AccountProvider>
                 <ProfilePhotoProvider>
                 {children}
                 {/* Client component that keeps the cookie in sync when theme changes */}
@@ -69,6 +71,7 @@ export default async function RootLayout({
                 <ServiceWorkerRegistration />
                 <SlowLoader />
                 </ProfilePhotoProvider>
+                </AccountProvider>
               </I18nProvider>
             </AuthProvider>
           </MotionProvider>

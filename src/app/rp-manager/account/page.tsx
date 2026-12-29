@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
+import { IdentityCard } from "@/components/account/IdentityCard";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import UserAvatar from "@/components/profile/UserAvatar";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -17,7 +18,8 @@ export default function AccountPage() {
 
   // « Paramètres » arrive avec #settings : la section visée se place sous les yeux.
   useEffect(() => {
-    if (window.location.hash === "#settings") document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const id = window.location.hash.replace("#", "");
+    if (id === "settings" || id === "identity") document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
   if (!user) return null;
@@ -42,6 +44,10 @@ export default function AccountPage() {
             ]} />
           </div>
         </Panel>
+      </section>
+
+      <section id="identity" aria-label={t("account.identity.title")} className="scroll-mt-20">
+        <IdentityCard />
       </section>
 
       <section id="settings" aria-labelledby="settings-title" className="scroll-mt-20">
