@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
+import { DataRightsCard } from "@/components/account/DataRightsCard";
 import { IdentityCard } from "@/components/account/IdentityCard";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import UserAvatar from "@/components/profile/UserAvatar";
@@ -48,6 +49,10 @@ export default function AccountPage() {
 
       <section id="identity" aria-label={t("account.identity.title")} className="scroll-mt-20">
         <IdentityCard />
+      </section>
+
+      <section id="data" aria-label={t("account.data.title")} className="scroll-mt-20">
+        <DataRightsCard />
       </section>
 
       <section id="settings" aria-labelledby="settings-title" className="scroll-mt-20">

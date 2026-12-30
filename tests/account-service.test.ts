@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/axios", () => ({ default: client }));
 
-import { acceptTerms, getMyAccount, sendSupportMessage, submitIdentityDocument } from "@/services/accountService";
+import { acceptTerms, askDataRequest, downloadMyExport, getMyAccount, listMyDataRequests, sendSupportMessage, submitIdentityDocument } from "@/services/accountService";
 
 describe("accountService (via le BFF de ce front)", () => {
   beforeEach(() => { client.get.mockReset(); client.post.mockReset(); });
@@ -38,5 +38,16 @@ describe("accountService (via le BFF de ce front)", () => {
     expect((form as FormData).get("documentType")).toBe("NATIONAL_ID");
     expect((form as FormData).get("actorType")).toBe("RELAY_OPERATOR");
     expect((form as FormData).get("file")).toBeInstanceOf(File);
+  });
+
+  it("demande l'export ou l'effacement, liste mes demandes et télécharge l'export accepté", async () => {
+    client.post.mockResolvedValue({ data: { id: "r1", kind: "ERASURE", status: "PENDING", overdue: false } });
+    expect(await askDataRequest("ERASURE")).toMatchObject({ id: "r1", status: "PENDING" });
+    expect(client.post).toHaveBeenCalledWith("/api/me/data-requests", { kind: "ERASURE" });
+    client.get.mockResolvedValueOnce({ data: [{ id: "r1", kind: "EXPORT", status: "COMPLETED" }] });
+    expect(await listMyDataRequests()).toHaveLength(1);
+    client.get.mockResolvedValueOnce({ data: { userId: "u1" } });
+    expect(JSON.parse(await downloadMyExport("r1"))).toEqual({ userId: "u1" });
+    expect(client.get).toHaveBeenLastCalledWith("/api/me/data-requests/r1/export");
   });
 });

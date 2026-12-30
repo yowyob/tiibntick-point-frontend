@@ -72,6 +72,23 @@ describe("statut du compte : relais du BFF", () => {
     expect((await POST(req("/x", { method: "POST", body: { body: "encore" } }))).status).toBe(409);
   });
 
+  it("droits sur mes données : le type est borné avant d'appeler le Core, 409 relayé, identifiant d'export vérifié", async () => {
+    const { GET, POST } = await import("@/app/api/me/data-requests/route");
+    const exported = await import("@/app/api/me/data-requests/[id]/export/route");
+    seen = [];
+    expect((await POST(req("/x", { method: "POST", body: { kind: "DELETE_ALL" } }))).status).toBe(400);
+    expect(seen).toHaveLength(0);
+    answers["POST /api/v1/users/me/data-requests"] = { status: 201, body: { id: "r1", kind: "EXPORT", status: "PENDING" } };
+    expect((await POST(req("/x", { method: "POST", body: { kind: "EXPORT" } }))).status).toBe(201);
+    expect(JSON.parse(seen[0].body)).toEqual({ kind: "EXPORT" });
+    answers["POST /api/v1/users/me/data-requests"] = { status: 409, body: { detail: "already" } };
+    expect((await POST(req("/x", { method: "POST", body: { kind: "EXPORT" } }))).status).toBe(409);
+    answers["GET /api/v1/users/me/data-requests"] = { status: 200, body: [] };
+    expect((await GET(req("/x"))).status).toBe(200);
+    const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+    expect((await exported.GET(req("/x"), ctx("../etc"))).status).toBe(400);
+  });
+
   it("pièce d'identité : dépôt PRIVÉ puis soumission avec evidence:<fileId>", async () => {
     const { POST } = await import("@/app/api/me/identity/route");
     answers["POST /api/v1/media/evidence"] = { status: 201, body: { fileId: "F1" } };
