@@ -15,6 +15,7 @@ import { UnretrievedParcels } from "@/components/console/UnretrievedParcels";
 import { HandoverDialog, type HandoverMode } from "@/components/console/HandoverDialog";
 import { ParcelDeskDialog, type DeskTab } from "@/components/parcel/ParcelDeskDialog";
 import { HoursEditor } from "@/components/console/HoursEditor";
+import { VisualsPanel } from "@/components/console/VisualsPanel";
 import { ParcelTable } from "@/components/console/ParcelTable";
 import { PointCard } from "@/components/console/PointCard";
 import { PricingForm } from "@/components/console/PricingForm";
@@ -30,7 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errorText } from "@/lib/client/errors";
 import { useQuery } from "@/lib/client/use-query";
 import { cn } from "@/lib/utils";
-import { getExpected, getSchedule, getMe, getParcels, getPricing, getStorage, setPointActive, switchToPoint } from "@/services/managerService";
+import { getExpected, getSchedule, getVisuals, getMe, getParcels, getPricing, getStorage, setPointActive, switchToPoint } from "@/services/managerService";
 import { RelayPointStatusBackend, type RelayParcelEntry, type RelayPoint } from "@/types/relayPoint";
 import { MANAGER_VIEWS, VIEW_EVENT, type ManagerView } from "@/lib/managerViews";
 import { can, canSee } from "@/lib/place";
@@ -48,6 +49,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   const storage = useQuery(() => getStorage(point.id), [point.id, epoch, approved, view === "stock"], { key: `storage:${point.id}`, staleMs: 10_000, offline: true });
   const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"], { key: `expected:${point.id}`, staleMs: 10_000, offline: true });
   const hours = useQuery(() => getSchedule(point.id), [point.id, epoch, view === "hours"], { key: `schedule:${point.id}`, staleMs: 60_000, offline: true });
+  const visuals = useQuery(() => getVisuals(point.id), [point.id, epoch, view === "hours"], { key: `visuals:${point.id}`, staleMs: 60_000, offline: true });
   const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"], { key: `pricing:${point.id}`, staleMs: 60_000, offline: true });
   // ce que l'appelant est sur ce point (propriétaire, gestionnaire, opérateur, chauffeur) : seul le Core décide, ceci masque
   const place = useQuery(() => myPlace(), [point.id, epoch, current]);
@@ -163,7 +165,10 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
             )}
             {view === "hours" && (
               hours.error && needsCurrent(hours.error) ? <Panel title={t("manager.hours.title")} flush><NotCurrent point={point} onSwitched={onChanged} /></Panel> : (
-                <AsyncBlock query={hours} skeleton={<SkeletonLines lines={6} />}>{(list) => <HoursEditor pointId={point.id} initial={list} onChanged={onChanged} />}</AsyncBlock>
+                <div className="space-y-6">
+                  <AsyncBlock query={hours} skeleton={<SkeletonLines lines={6} />}>{(list) => <HoursEditor pointId={point.id} initial={list} onChanged={onChanged} />}</AsyncBlock>
+                  <AsyncBlock query={visuals} skeleton={<SkeletonLines lines={4} />}>{(v) => <VisualsPanel pointId={point.id} initial={v} onChanged={onChanged} />}</AsyncBlock>
+                </div>
               )
             )}
             {view === "pricing" && (

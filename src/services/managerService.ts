@@ -146,3 +146,15 @@ export async function switchToPoint(point: RelayPoint, tenantId?: string): Promi
   window.dispatchEvent(new Event(SESSION_UPDATED_EVENT));
   return body.session as User;
 }
+
+export interface RelayVisuals { storefrontPhotoUrl?: string | null; shopPhotoUrl?: string | null }
+export type VisualKind = "storefront" | "shop";
+export async function getVisuals(pointId: string): Promise<RelayVisuals> {
+  return data(await axios.get(`/api/relay-points/${pointId}/visuals`, { headers: { "Cache-Control": "no-store" } }));
+}
+export async function uploadVisual(pointId: string, kind: VisualKind, file: File): Promise<RelayVisuals> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("kind", kind);
+  return data(await axios.post(`/api/relay-points/${pointId}/visuals`, form));
+}
