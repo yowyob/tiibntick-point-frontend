@@ -1,6 +1,7 @@
 import type { User } from "@/context/AuthContext";
 import { coreFetch } from "@/lib/bff/coreBackend";
 import { decodeJwtClaims } from "@/lib/jwtClaims";
+import { realEmail, splitName } from "@/lib/identity";
 import { kernelProfile } from "./kernel";
 import type { SsoTokens, YowAuthSsoConfig } from "./yowauth-sso";
 
@@ -39,11 +40,6 @@ export function userTypeFromAuthorities(authorities: string[]): User["userType"]
   return "CLIENT";
 }
 
-function splitName(full: unknown): { firstName: string; lastName: string } {
-  const parts = text(full).split(/\s+/).filter(Boolean);
-  return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
-}
-
 /**
  * Session de l'interface à partir de ce que rend l'échange du code (jetons + espace/organisation choisis sur One ID),
  * du profil du Kernel (affichage) et du profil métier du Core (type de compte, identifiants client / livreur).
@@ -54,7 +50,7 @@ export function sessionFromSso(tokens: SsoTokens, kernel: Record<string, any> | 
   const me = kernel ?? {};
   const claims = decodeJwtClaims(tokens.accessToken);
   const authorities = authoritiesOf(claims, me);
-  const named = splitName(me.username ?? me.fullName);
+  const named = splitName(me.fullName ?? me.username);
   const userType = core?.userType === "ADMIN" || core?.userType === "CLIENT" || core?.userType === "LIVREUR" ? core.userType : userTypeFromAuthorities(authorities);
   return {
     token: tokens.accessToken,
@@ -64,7 +60,10 @@ export function sessionFromSso(tokens: SsoTokens, kernel: Record<string, any> | 
     id: text(core?.id) || tokens.userId || text(claims.sub),
     firstName: text(core?.firstName) || text(me.firstName) || named.firstName,
     lastName: text(core?.lastName) || text(me.lastName) || named.lastName,
-    email: text(core?.email) || text(me.email) || text(claims.email),
+    // L'adresse montrée est une vraie boîte : celle du Core si elle est réelle, puis l'adresse de secours du Kernel
+    // (la boîte lue par la personne), puis l'adresse de connexion du compte. Jamais l'adresse technique du Core.
+    email: realEmail(core?.email) || realEmail(me.recoveryEmail) || realEmail(me.email) || realEmail(claims.email),
+    username: text(me.username) || text(claims.preferred_username) || undefined,
     phone: text(core?.phone) || text(me.phoneNumber) || text(me.phone),
     userType,
     isActive: core?.isActive ?? String(me.status ?? "ACTIVE").toUpperCase() !== "DISABLED",

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 vi.mock("@/lib/axios", () => ({ default: client }));
 
-import { getVisuals, uploadVisual } from "@/services/managerService";
+import { getVisuals, removeVisual, uploadVisual } from "@/services/managerService";
 
 const ID = "11111111-1111-1111-1111-111111111111";
 const post = async (form: FormData, auth = true) => {
@@ -14,7 +14,7 @@ const post = async (form: FormData, auth = true) => {
 };
 
 describe("photos du point relais", () => {
-  beforeEach(() => { client.get.mockReset(); client.post.mockReset(); });
+  beforeEach(() => { client.get.mockReset(); client.post.mockReset(); client.delete.mockReset(); });
 
   it("le BFF borne le type, le fichier et la taille avant d'appeler le Core", async () => {
     const png = new File(["x"], "a.png", { type: "image/png" });
@@ -39,5 +39,28 @@ describe("photos du point relais", () => {
     const [url, form] = client.post.mock.calls[0];
     expect(url).toBe(`/api/relay-points/${ID}/visuals`);
     expect((form as FormData).get("kind")).toBe("shop");
+  });
+
+  it("D-403 : le service dépose une image de galerie et retire une image par son nom", async () => {
+    client.post.mockResolvedValue({ data: { data: { photoUrls: ["uploads/images/point_a.jpg"] } } });
+    const out = await uploadVisual(ID, "gallery", new File(["x"], "a.png", { type: "image/png" }));
+    expect(out.photoUrls).toHaveLength(1);
+    expect((client.post.mock.calls[0][1] as FormData).get("kind")).toBe("gallery");
+    client.delete.mockResolvedValue({ data: { data: { photoUrls: [] } } });
+    expect(await removeVisual(ID, "point_a.jpg")).toEqual({ photoUrls: [] });
+    expect(client.delete.mock.calls[0]).toEqual([`/api/relay-points/${ID}/visuals`, { params: { name: "point_a.jpg" } }]);
+  });
+
+  it("D-403 : le BFF accepte le type « gallery » et refuse un nom d'image qui n'en est pas un au retrait", async () => {
+    const f = new FormData(); f.append("file", new File(["x"], "a.pdf", { type: "application/pdf" })); f.append("kind", "gallery");
+    expect((await post(f)).status).toBe(415); // le type est connu : c'est le fichier qui est refusé
+    const { DELETE } = await import("@/app/api/relay-points/[id]/visuals/route");
+    const del = (qs: string, auth = true) => DELETE(
+      new NextRequest(`http://localhost/api/relay-points/x/visuals${qs}`, { method: "DELETE", headers: auth ? { authorization: "Bearer t" } : {} }),
+      { params: Promise.resolve({ id: ID }) });
+    expect((await del("?name=point_a.jpg", false)).status).toBe(401);
+    expect((await del("")).status).toBe(400);
+    expect((await del("?name=../../etc/passwd")).status).toBe(400);
+    expect((await del("?name=cni_recto_x.pdf")).status).toBe(400);
   });
 });

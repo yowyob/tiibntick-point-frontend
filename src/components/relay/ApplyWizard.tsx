@@ -1,5 +1,6 @@
 'use client'
 
+import { realEmail } from '@/lib/identity'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, LogIn, Pill, ShoppingBag, Store, Tent } from 'lucide-react'
 import dynamic from 'next/dynamic'
@@ -61,7 +62,7 @@ export default function ApplyWizard() {
   // Identité de la session : préremplie, modifiable (le téléphone et l'adresse e-mail servent à vous joindre).
   useEffect(() => {
     if (!user) return
-    setForm((f) => ({ ...f, firstName: f.firstName || user.firstName || '', lastName: f.lastName || user.lastName || '', phone: f.phone || user.phone || '', email: f.email || user.email || '' }))
+    setForm((f) => ({ ...f, firstName: f.firstName || user.firstName || '', lastName: f.lastName || user.lastName || '', phone: f.phone || user.phone || '', email: f.email || realEmail(user.email)}))
   }, [user])
 
   const index = STEPS.indexOf(step)

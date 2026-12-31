@@ -147,8 +147,9 @@ export async function switchToPoint(point: RelayPoint, tenantId?: string): Promi
   return body.session as User;
 }
 
-export interface RelayVisuals { storefrontPhotoUrl?: string | null; shopPhotoUrl?: string | null }
-export type VisualKind = "storefront" | "shop";
+/** `photoUrls` : toutes les images du point (devanture, intérieur, galerie), six au plus (D-403). */
+export interface RelayVisuals { storefrontPhotoUrl?: string | null; shopPhotoUrl?: string | null; photoUrls?: string[] }
+export type VisualKind = "storefront" | "shop" | "gallery";
 export async function getVisuals(pointId: string): Promise<RelayVisuals> {
   return data(await axios.get(`/api/relay-points/${pointId}/visuals`, { headers: { "Cache-Control": "no-store" } }));
 }
@@ -157,4 +158,8 @@ export async function uploadVisual(pointId: string, kind: VisualKind, file: File
   form.append("file", file);
   form.append("kind", kind);
   return data(await axios.post(`/api/relay-points/${pointId}/visuals`, form));
+}
+/** Retire une image du point (galerie, devanture ou intérieur), désignée par son nom de fichier. */
+export async function removeVisual(pointId: string, fileName: string): Promise<RelayVisuals> {
+  return data(await axios.delete(`/api/relay-points/${pointId}/visuals`, { params: { name: fileName } }));
 }

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { coreFetch, coreErrorResponse, forwardedAuth } from "@/lib/bff/coreBackend";
 import type { RelayPoint, RelayPointStatusBackend } from "@/types/relayPoint";
+import { pictureSrc } from "@/lib/pictures";
 
 /**
  * GET /api/relay-points?latitude&longitude&radiusKm&onlyAvailable — les points relais ouverts au dépôt près d'une position,
  * du plus proche au plus éloigné. C'est le Core qui cherche (GET /api/v1/gofp/relay-point-profiles/nearby, D-227) :
  * il rend déjà l'adresse, les coordonnées et la place libre, sans une requête d'adresse par point et sans filtrer ici.
- * Les points pleins n'y figurent pas (le Core les écarte) : `onlyAvailable=false` n'en montre donc pas davantage.
+ * Ouverte aux visiteurs (D-402) : pas de jeton exigé. Les points pleins n'y figurent pas (le Core les écarte) : `onlyAvailable=false` n'en montre donc pas davantage.
  */
 interface NearbyDTO {
   relayPoint: {
@@ -26,6 +27,8 @@ interface NearbyDTO {
     storageDimensionUnit?: "cm" | "m";
     parcelCapacity?: number;
     freePlaces?: number;
+    /** D-403 : les images du point (six au plus), devanture en premier. */
+    photoUrls?: string[];
   };
   distanceKm: number;
 }
@@ -55,6 +58,7 @@ function toResult(n: NearbyDTO): RelayPoint & { distanceKm: number } {
     storageHeight: r.storageHeight,
     storageDimensionUnit: r.storageDimensionUnit,
     freePlaces: r.freePlaces,
+    photos: (r.photoUrls ?? []).map(pictureSrc).filter((u): u is string => !!u),
     distanceKm: n.distanceKm,
   };
 }
@@ -74,8 +78,12 @@ export async function GET(request: NextRequest) {
     limit: "50",
   });
   try {
+    // D-402: the search is open to visitors (no token). The Core caps it per client address, so the visitor's address
+    // is passed on: without it every visitor of this site would share the address of this server.
+    const visitor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     const found = await coreFetch<NearbyDTO[]>(`/api/v1/gofp/relay-point-profiles/nearby?${query}`, {
       authorization: forwardedAuth(request),
+      ...(visitor ? { headers: { "X-Forwarded-For": visitor } } : {}),
     });
     return NextResponse.json({ success: true, data: (found ?? []).map(toResult) });
   } catch (error) {

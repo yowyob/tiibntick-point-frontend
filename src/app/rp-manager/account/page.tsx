@@ -1,5 +1,6 @@
 "use client";
 
+import { displayName, realEmail } from "@/lib/identity";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
@@ -24,7 +25,7 @@ export default function AccountPage() {
   }, []);
 
   if (!user) return null;
-  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
+  const name = displayName(user);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-8">
@@ -40,7 +41,7 @@ export default function AccountPage() {
             </div>
             <DescriptionList className="flex-1" items={[
               { label: t("account.name"), value: name },
-              { label: t("account.email"), value: user.email },
+              { label: t("account.email"), value: realEmail(user.email) || "—" },
               { label: t("account.phone"), value: user.phone || "—" },
             ]} />
           </div>

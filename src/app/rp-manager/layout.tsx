@@ -1,5 +1,6 @@
 "use client";
 
+import { displayName, displaySubline } from "@/lib/identity";
 import React, { useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
@@ -59,7 +60,8 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
   if (loading || !user) return <SkeletonPage />;
 
   const activeKey = (view: string | null) => (view ? hash === view : hash === "");
-  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
+  const name = displayName(user);
+  const subline = displaySubline(user);
 
   return (
     <div className={cn("min-h-screen bg-paper md:grid transition-[grid-template-columns] duration-200", collapsed ? "md:grid-cols-[72px_1fr]" : "md:grid-cols-[248px_1fr]")}>
@@ -93,7 +95,7 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
 
           <div className="mt-auto space-y-2 border-t border-hair pt-4">
             {!collapsed && <p className="truncate px-1 text-[13px] font-medium text-ink">{name}</p>}
-            {!collapsed && user.email && <p className="-mt-1.5 truncate px-1 text-[12px] text-mute">{user.email}</p>}
+            {!collapsed && subline && <p className="-mt-1.5 truncate px-1 text-[12px] text-mute">{subline}</p>}
             <button type="button" onClick={switchAccount} className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-sunken"><Repeat className="h-4 w-4 shrink-0" aria-hidden />{!collapsed && t("common.switch_account")}</button>
             <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] font-medium text-mute transition-colors hover:bg-sunken hover:text-ink"><LogOut className="h-4 w-4 shrink-0" aria-hidden />{!collapsed && t("common.logout")}</button>
           </div>
@@ -106,7 +108,7 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
           <div className="ml-auto flex items-center gap-1.5">
             <AppLauncher />
             <NotificationBell />
-            <ProfileMenu name={name} email={user.email} space={t("account.space")} onProfile={() => router.push("/rp-manager/account")} onSettings={() => router.push("/rp-manager/account#settings")} onSwitchAccount={switchAccount} onLogout={logout} />
+            <ProfileMenu name={name} email={subline} space={t("account.space")} onProfile={() => router.push("/rp-manager/account")} onSettings={() => router.push("/rp-manager/account#settings")} onSwitchAccount={switchAccount} onLogout={logout} />
           </div>
         </div>
         <div className="px-4 pt-4 empty:hidden sm:px-8 xl:px-10"><AccountNotice onVerifyIdentity={() => router.push("/rp-manager/account#identity")} /></div>

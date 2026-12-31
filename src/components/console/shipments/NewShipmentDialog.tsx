@@ -1,5 +1,6 @@
 "use client";
 
+import { realEmail } from "@/lib/identity";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Store } from "lucide-react";
 import { PlaceSearch } from "@/components/PlaceSearch";
@@ -37,7 +38,7 @@ export function NewShipmentDialog({ open, point, onClose, onDone }: { open: bool
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const mine = (): Party => ({ firstName: user?.firstName ?? "", lastName: user?.lastName ?? "", phone: user?.phone ?? "", email: user?.email ?? "" });
+  const mine = (): Party => ({ firstName: user?.firstName ?? "", lastName: user?.lastName ?? "", phone: user?.phone ?? "", email: realEmail(user?.email) });
   useEffect(() => { if (open) { setD(emptyDraft()); setWho("counter"); setTouched(false); setError(null); setRelayMode(false); setRelays(null); } }, [open]);
   useEffect(() => { setD((x) => ({ ...x, shipper: who === "mine" ? mine() : emptyParty() })); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [who]);
   useEffect(() => {

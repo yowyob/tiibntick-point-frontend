@@ -19,7 +19,13 @@ interface RelayPointCardProps {
 /** Un point relais en liste : nom, adresse, distance, place libre. Une carte, un lien vers sa fiche. */
 export default function RelayPointCard({ point, selected, onSelect }: RelayPointCardProps) {
   const t = useT();
+  const cover = point.photos?.[0];
   const body = (
+    <div>
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cover} alt={t("relay.photo_alt", { name: point.name })} loading="lazy" className="h-36 w-full rounded-t-xl object-cover" />
+      )}
     <div className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -41,6 +47,7 @@ export default function RelayPointCard({ point, selected, onSelect }: RelayPoint
       {!onSelect && (
         <p className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-strong">{t("relay.open_sheet")}<ArrowUpRight size={13} aria-hidden /></p>
       )}
+    </div>
     </div>
   );
 

@@ -15,6 +15,8 @@ export interface User {
   lastName: string;
   firstName: string;
   email: string;
+  /** Identifiant du compte Kernel : montré à défaut de nom. */
+  username?: string;
   phone: string;
   userType: "ADMIN" | "CLIENT" | "LIVREUR";
   isActive: boolean;
