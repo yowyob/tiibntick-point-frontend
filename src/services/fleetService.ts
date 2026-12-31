@@ -27,3 +27,13 @@ export async function searchDrivers(pointId: string, q: string): Promise<DriverC
 export async function fleetDrivers(pointId: string): Promise<DriverCandidate[]> {
   return data(await axios.get(`${base(pointId)}/drivers`, { params: { assigned: 1 } }));
 }
+
+/** Images d'un véhicule de la flotte (six au plus) : dépôt d'un fichier, retrait par nom de fichier ; le véhicule à jour revient. */
+export async function addVehiclePhoto(pointId: string, vehicleId: string, file: File): Promise<Vehicle> {
+  const form = new FormData();
+  form.append("file", file);
+  return data(await axios.post(`${base(pointId)}/vehicles/${vehicleId}/photos`, form));
+}
+export async function removeVehiclePhoto(pointId: string, vehicleId: string, fileName: string): Promise<Vehicle> {
+  return data(await axios.delete(`${base(pointId)}/vehicles/${vehicleId}/photos`, { params: { name: fileName } }));
+}

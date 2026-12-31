@@ -1,11 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Plus, Search, Truck, UserMinus, UserPlus, Wrench, Archive, CheckCircle2 } from "lucide-react";
+import { Plus, Search, Truck, UserMinus, UserPlus, Wrench, Archive, CheckCircle2, Camera } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AssignDriverDialog, driverName } from "@/components/console/fleet/AssignDriverDialog";
 import { RegisterVehicleDialog } from "@/components/console/fleet/RegisterVehicleDialog";
 import { VehicleActionDialog, type VehicleAction } from "@/components/console/fleet/VehicleActionDialog";
+import { VehiclePhotosDialog } from "@/components/console/fleet/VehiclePhotosDialog";
 import { NotCurrent, needsCurrent } from "@/components/console/NotCurrent";
 import { EASE } from "@/components/motion/primitives";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { AsyncBlock, NoResults, SkeletonLines } from "@/components/ui/states";
 import { Status, Tag, type Tone } from "@/components/ui/status";
 import { useT } from "@/context/I18nContext";
 import { useQuery } from "@/lib/client/use-query";
+import { pictureSrc } from "@/lib/pictures";
 import { cn } from "@/lib/utils";
 import { fleetDrivers, listVehicles } from "@/services/fleetService";
 import type { RelayPoint } from "@/types/relayPoint";
@@ -36,6 +38,7 @@ export function FleetPanel({ point, enabled, epoch, onSwitched }: { point: Relay
   const [registering, setRegistering] = useState(false);
   const [assigning, setAssigning] = useState<Vehicle | null>(null);
   const [acting, setActing] = useState<{ action: VehicleAction; vehicle: Vehicle } | null>(null);
+  const [picturing, setPicturing] = useState<Vehicle | null>(null);
 
   const names = useMemo(() => new Map((drivers.data ?? []).map((d) => [d.id, driverName(d)])), [drivers.data]);
   const counts = useMemo(() => {
@@ -94,7 +97,7 @@ export function FleetPanel({ point, enabled, epoch, onSwitched }: { point: Relay
                       <AnimatePresence initial={false}>
                         {shown.map((v) => (
                           <motion.li key={v.id} layout initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }} className="bg-panel">
-                            <VehicleRow vehicle={v} driver={v.assignedDelivererId ? names.get(v.assignedDelivererId) ?? "" : ""} onAssign={() => setAssigning(v)} onAct={(action) => setActing({ action, vehicle: v })} />
+                            <VehicleRow vehicle={v} driver={v.assignedDelivererId ? names.get(v.assignedDelivererId) ?? "" : ""} onAssign={() => setAssigning(v)} onAct={(action) => setActing({ action, vehicle: v })} onPhotos={() => setPicturing(v)} />
                           </motion.li>
                         ))}
                       </AnimatePresence>
@@ -108,16 +111,22 @@ export function FleetPanel({ point, enabled, epoch, onSwitched }: { point: Relay
       </Panel>
       <RegisterVehicleDialog open={registering} pointId={pointId} onClose={() => setRegistering(false)} onDone={reload} />
       <AssignDriverDialog vehicle={assigning} pointId={pointId} onClose={() => setAssigning(null)} onDone={reload} />
+      <VehiclePhotosDialog vehicle={picturing} pointId={pointId} onClose={() => setPicturing(null)} onDone={reload} />
       <VehicleActionDialog action={acting?.action ?? null} vehicle={acting?.vehicle ?? null} pointId={pointId} onClose={() => setActing(null)} onDone={reload} />
     </>
   );
 }
 
-function VehicleRow({ vehicle: v, driver, onAssign, onAct }: { vehicle: Vehicle; driver: string; onAssign: () => void; onAct: (a: VehicleAction) => void }) {
+function VehicleRow({ vehicle: v, driver, onAssign, onAct, onPhotos }: { vehicle: Vehicle; driver: string; onAssign: () => void; onAct: (a: VehicleAction) => void; onPhotos: () => void }) {
   const t = useT();
+  const cover = pictureSrc(v.photoUrls?.[0]);
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
-      <div className="min-w-0">
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cover} alt={t("fleet.photos.alt", { plate: v.registrationNumber })} loading="lazy" className="size-14 shrink-0 rounded-lg border border-line object-cover" />
+      )}
+      <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono text-[15px] font-medium tracking-wide text-ink">{v.registrationNumber}</span>
           <Tag className="normal-case tracking-normal">{t(`fleet.type.${v.type}`) === `fleet.type.${v.type}` ? v.type : t(`fleet.type.${v.type}`)}</Tag>
@@ -131,6 +140,7 @@ function VehicleRow({ vehicle: v, driver, onAssign, onAct }: { vehicle: Vehicle;
         {v.status === "ASSIGNED" && <p className="mt-1 text-[13px] text-ink">{t("fleet.driver")} : <span className="font-medium">{driver || t("fleet.driver.unnamed")}</span></p>}
       </div>
       <div className="flex flex-wrap gap-2">
+        {v.status !== "RETIRED" && <Button size="sm" variant="outline" onClick={onPhotos}><Camera />{t("fleet.photos.cta", { count: v.photoUrls?.length ?? 0 })}</Button>}
         {v.status === "AVAILABLE" && <Button size="sm" onClick={onAssign}><UserPlus />{t("fleet.action.assign")}</Button>}
         {v.status === "ASSIGNED" && <Button size="sm" variant="outline" onClick={() => onAct("release")}><UserMinus />{t("fleet.action.release.cta")}</Button>}
         {v.status === "AVAILABLE" && <Button size="sm" variant="outline" onClick={() => onAct("maintenance")}><Wrench />{t("fleet.action.maintenance.cta")}</Button>}

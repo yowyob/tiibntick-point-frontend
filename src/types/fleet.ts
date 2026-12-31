@@ -18,6 +18,8 @@ export interface Vehicle {
   assignedDelivererId?: string | null;
   odometerKm?: number;
   hasRefrigeration?: boolean;
+  /** Les images du véhicule (six au plus), chemins du Core (D-406). */
+  photoUrls?: string[];
   createdAt?: string;
 }
 
