@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Inbox, KeyRound, Plus, Pause, Play, ScanLine, Store } from "lucide-react";
+import { ArrowLeft, Inbox, KeyRound, Plus, Pause, Play, ScanLine, Store, Warehouse } from "lucide-react";
 import { ConsoleLink } from "@/components/shell/ConsoleLink";
 import { NotCurrent, needsCurrent } from "@/components/console/NotCurrent";
 import { ExpectedParcels } from "@/components/console/ExpectedParcels";
@@ -15,6 +15,8 @@ import { UnretrievedParcels } from "@/components/console/UnretrievedParcels";
 import { HandoverDialog, type HandoverMode } from "@/components/console/HandoverDialog";
 import { ParcelDeskDialog, type DeskTab } from "@/components/parcel/ParcelDeskDialog";
 import { HoursEditor } from "@/components/console/HoursEditor";
+import { CapacityDialog } from "@/components/console/CapacityDialog";
+import { ClosureNotice } from "@/components/console/ClosureNotice";
 import { VisualsPanel } from "@/components/console/VisualsPanel";
 import { ParcelTable } from "@/components/console/ParcelTable";
 import { PointCard } from "@/components/console/PointCard";
@@ -47,6 +49,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   const approved = point.status === RelayPointStatusBackend.APPROVED;
   const [modal, setModal] = useState<{ mode: HandoverMode; tracking?: string } | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [capacityOpen, setCapacityOpen] = useState(false);
   const [desk, setDesk] = useState<{ parcelId: string; label: string; tab: DeskTab } | null>(null);
   const parcels = useQuery(() => getParcels(point.id), [point.id, epoch, approved], { key: `parcels:${point.id}`, staleMs: 10_000, offline: true });
   const storage = useQuery(() => getStorage(point.id), [point.id, epoch, approved, view === "stock"], { key: `storage:${point.id}`, staleMs: 10_000, offline: true });
@@ -91,6 +94,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
             {approved && (
               <Button variant="outline" onClick={toggle} loading={toggling}>{paused ? <Play /> : <Pause />}{paused ? t("manager.toggle.reopen") : t("manager.toggle.pause")}</Button>
             )}
+            {current && <Button variant="outline" onClick={() => setCapacityOpen(true)}><Warehouse />{t("manager.capacity.edit")}</Button>}
           </>
         }
       />
@@ -101,6 +105,9 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
         </div>
       )}
       {approved && paused && <div className="mb-6"><Notice tone="warn" title={t("manager.paused.title")}>{t("manager.paused.text")}</Notice></div>}
+      {approved && <ClosureNotice schedule={hours.data} onOpen={() => onView("hours")} />}
+
+      <CapacityDialog pointId={point.id} open={capacityOpen} capacity={point.capacity} held={point.currentLoad} onClose={() => setCapacityOpen(false)} onSaved={onChanged} />
 
       <StatRow>
         <Stat index={0} label={t("manager.stat.stock")} value={parcels.data ? atHub.length : "—"} hint={t("manager.stat.stock_hint")} accent />
@@ -219,7 +226,7 @@ export default function ManagerPage() {
       : t("manager.empty.text_org", { organization: organizationLabel(work, user?.organizationId) });
   const resolvedId = pointId === "auto" ? me.data?.currentRelayPointId ?? points[0]?.id ?? null : pointId;
   const selected = points.find((p) => p.id === resolvedId) ?? null;
-  const pick = useCallback((id: string | null) => { setPointId(id); if (!id && window.location.hash) history.replaceState(null, "", window.location.pathname); }, []);
+  const pick = useCallback((id: string | null) => { setPointId(id); if (!id && window.location.hash) { history.replaceState(null, "", window.location.pathname); window.dispatchEvent(new Event(VIEW_EVENT)); } }, []);
   const changeView = (v: ManagerView) => { setView(v); history.replaceState(null, "", `#${v}`); window.dispatchEvent(new Event(VIEW_EVENT)); };
   const reload = () => { setEpoch((e) => e + 1); };
 

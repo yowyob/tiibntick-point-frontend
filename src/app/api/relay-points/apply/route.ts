@@ -107,7 +107,8 @@ export async function POST(request: NextRequest) {
         ownerPhone: body.manager.phone,
         name: body.businessName,
         physicalAccessAddressId: address.id,
-        maxDeposits: body.capacity,
+        // D-185 : la capacité d'accueil déclarée ; `maxDeposits` est le quota commercial de l'abonnement, pas celle-ci
+        parcelCapacity: body.capacity,
         storageLength: body.storageLength,
         storageWidth: body.storageWidth,
         storageHeight: body.storageHeight,

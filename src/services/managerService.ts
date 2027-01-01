@@ -117,6 +117,9 @@ export async function getPricing(pointId: string): Promise<RelayPointPricingPoli
 export async function savePricing(pointId: string, policy: Partial<RelayPointPricingPolicy>): Promise<RelayPointPricingPolicy> {
   return data(await axios.put(`/api/relay-points/${pointId}/pricing`, policy));
 }
+export async function saveCapacity(pointId: string, capacity: number): Promise<{ capacity: number; currentLoad: number; freePlaces: number }> {
+  return data(await axios.put(`/api/relay-points/${pointId}/capacity`, { capacity }));
+}
 export async function setPointActive(pointId: string, active: boolean) {
   return data(await axios.patch(`/api/relay-points/${pointId}/active`, { active }));
 }

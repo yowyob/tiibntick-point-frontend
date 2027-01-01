@@ -51,13 +51,16 @@ export function validate(d: Draft): Errors {
   return e;
 }
 
+/** Pays par défaut d'une adresse sans pays (le réseau de points relais est au Cameroun). */
+const DEFAULT_COUNTRY = "Cameroun";
+
 const address = (type: "PRIMARY" | "SECONDARY", a: { street?: string; landmark?: string; city: string; region?: string; country?: string; latitude?: number; longitude?: number }) => {
   const hasCoords = Number.isFinite(a.latitude) && Number.isFinite(a.longitude) && !(a.latitude === 0 && a.longitude === 0);
   return {
     type,
     address: {
       street: a.street?.trim() || undefined, landmark: a.landmark?.trim() || undefined, city: a.city.trim(),
-      region: a.region || undefined, country: a.country || undefined,
+      region: a.region || undefined, country: a.country || DEFAULT_COUNTRY,
       ...(hasCoords ? { coordinates: { latitude: a.latitude, longitude: a.longitude } } : {}),
     },
   };
@@ -78,7 +81,9 @@ export const titleOf = (d: Draft) => d.parcel.designation.trim();
 /** Le corps envoyé au BFF pour un envoi pris au comptoir de `point` ; le client, lui, est le propriétaire du jeton. */
 export function buildPayload(d: Draft, point: Parameters<typeof pickupOf>[0]): Record<string, unknown> {
   const pickupAddress = pickupOf(point);
-  const deliveryAddress = address("SECONDARY", { street: d.destination.street, city: d.destination.city, latitude: d.destination.latitude, longitude: d.destination.longitude });
+  // Le Core exige un pays sur toute adresse (« country is required ») : le formulaire n'en demande pas pour la destination,
+  // un envoi au guichet reste dans le pays du point qui le prend.
+  const deliveryAddress = address("SECONDARY", { street: d.destination.street, city: d.destination.city, country: point.country || DEFAULT_COUNTRY, latitude: d.destination.latitude, longitude: d.destination.longitude });
   const common = {
     title: titleOf(d), description: d.parcel.description.trim() || undefined, paymentMethod: d.payment,
     transportMethod: d.parcel.vehicle || undefined, requiredVehicleType: d.parcel.vehicle || undefined,

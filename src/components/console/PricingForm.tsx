@@ -44,6 +44,7 @@ export function PricingForm({ pointId, initial }: { pointId: string; initial: Re
         <Field label={t("manager.pricing.grace")} hint={t("manager.pricing.grace_hint")}><Input type="number" min={0} inputMode="numeric" value={draft.gracePeriodDays} onChange={(e) => set("gracePeriodDays", e.target.value)} /></Field>
         <Field label={t("manager.pricing.penalty")} hint={t("manager.pricing.penalty_hint")}><Input type="number" min={0} inputMode="numeric" value={draft.penaltyPerDay} onChange={(e) => set("penaltyPerDay", e.target.value)} /></Field>
       </div>
+      {invalid && <p role="alert" className="mt-3 text-[12.5px] text-bad">{t("manager.pricing.invalid")}</p>}
       {error && <div className="mt-4"><Notice tone="bad" title={t("manager.pricing.failed")}>{error}</Notice></div>}
     </Panel>
   );

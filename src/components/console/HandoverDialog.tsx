@@ -15,6 +15,8 @@ import { deposit, pickup } from "@/services/managerService";
 import { cn } from "@/lib/utils";
 
 export type HandoverMode = "deposit" | "pickup";
+/** L'identifiant d'une livraison (ce que le code QR contient) : un UUID. Saisi à la main, il est vérifié avant tout envoi. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const METHODS = ["qr_scan", "otp_code", "manual_id_check"] as const;
 
 /** Secondes restantes d'un blocage (5 codes faux = 15 min) : décompte à la seconde, 0 quand il est levé. Rien n'est renvoyé tout seul à la fin. */
@@ -56,6 +58,7 @@ export function HandoverDialog({ mode, trackingNumber, relayPointId, onClose, on
   const [reference, setReference] = useState("");
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
+  const [idError, setIdError] = useState(false);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
   // Refus propre au relais (fermé, plein) : l'écran montre le détail, et le personnel peut passer outre une fermeture au retrait.
   const [problem, setProblem] = useState<HandoverProblem | null>(null);
@@ -66,7 +69,7 @@ export function HandoverDialog({ mode, trackingNumber, relayPointId, onClose, on
   const wasBlocked = useRef(false);
 
   useEffect(() => {
-    if (mode) { setTracking(trackingNumber ?? ""); setReference(""); setOtp(""); setError(null); setProblem(null); setOverride(""); setMethod("qr_scan"); }
+    if (mode) { setTracking(trackingNumber ?? ""); setReference(""); setOtp(""); setError(null); setProblem(null); setOverride(""); setMethod("qr_scan"); setIdError(false); }
   }, [mode, trackingNumber]);
 
   // Le blocage est levé : on le dit, la saisie reste, et le focus revient au champ du code. Rien n'est envoyé.
@@ -79,6 +82,7 @@ export function HandoverDialog({ mode, trackingNumber, relayPointId, onClose, on
     e.preventDefault();
     if (!mode || !tracking.trim() || busy || blocked > 0) return;
     if (mode === "pickup" && !isSixDigits(otp.trim())) return;
+    if (!trackingNumber && !UUID.test(tracking.trim())) { setIdError(true); return; }
     setBusy(true);
     setError(null);
     setProblem(null);
@@ -117,8 +121,8 @@ export function HandoverDialog({ mode, trackingNumber, relayPointId, onClose, on
             <DialogDescription>{mode === "deposit" ? t("manager.handover.deposit_text") : t("manager.handover.pickup_text")}</DialogDescription>
           </DialogHeader>
 
-          <Field label={t("manager.handover.tracking")} required hint={t("manager.handover.tracking_hint")}>
-            <Input value={tracking} onChange={(e) => setTracking(e.target.value)} readOnly={Boolean(trackingNumber)} className="font-mono" autoFocus={!trackingNumber} />
+          <Field label={t("manager.handover.tracking")} required hint={t("manager.handover.tracking_hint")} error={idError ? t("manager.handover.tracking_invalid") : undefined}>
+            <Input value={tracking} onChange={(e) => { setTracking(e.target.value); setIdError(false); }} readOnly={Boolean(trackingNumber)} className="font-mono" autoFocus={!trackingNumber} />
           </Field>
 
           {mode === "deposit" ? (

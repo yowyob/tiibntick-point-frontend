@@ -97,8 +97,9 @@ export async function toRelayPoint(
     freelancerId: dto.coreFreelancerId,
     openingHours: [],
     // La capacité vient du point du Core : places occupées + libres quand il les connaît, sinon celle déclarée.
+    // La capacité déclarée par le propriétaire (D-185) d'abord ; à défaut, celle du relais du Core (occupées + libres).
     capacity:
-      dto.parcelsHeld != null && dto.freePlaces != null ? dto.parcelsHeld + dto.freePlaces : dto.parcelCapacity ?? 0,
+      dto.parcelCapacity ?? (dto.parcelsHeld != null && dto.freePlaces != null ? dto.parcelsHeld + dto.freePlaces : 0),
     currentLoad: dto.parcelsHeld ?? dto.depositsUsed ?? 0,
     handlingFee: 0,
     kernelOrganizationId: dto.kernelOrganizationId,

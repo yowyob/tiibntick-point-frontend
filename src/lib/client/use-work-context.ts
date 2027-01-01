@@ -54,10 +54,18 @@ export function useWorkContext(): WorkContext & { loading: boolean; failed: bool
   useEffect(() => {
     if (!userId || !sso) return;
     let alive = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    // Le portail Yowyob peut répondre lentement ou échouer une fois : on réessaie quelques fois avant de n'afficher qu'un
+    // début d'identifiant, plutôt que de laisser un nom manquant jusqu'au prochain retour sur l'onglet.
     const run = (force: boolean) => {
       read(userId, force).then(
-        (contexts) => alive && setState({ contexts, failed: false }),
-        () => alive && setState((s) => ({ ...s, failed: true })),
+        (contexts) => { attempts = 0; if (alive) setState({ contexts, failed: false }); },
+        () => {
+          if (!alive) return;
+          setState((s) => ({ ...s, failed: true }));
+          if (attempts++ < 3) retry = setTimeout(() => run(true), 3000 * attempts);
+        },
       );
     };
     // Une organisation ou une agence absente de la liste connue (créée depuis) : on relit tout de suite.
@@ -66,7 +74,7 @@ export function useWorkContext(): WorkContext & { loading: boolean; failed: bool
     run(!!stale);
     const onVisible = () => { if (document.visibilityState === "visible") run(true); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); };
+    return () => { alive = false; clearTimeout(retry); document.removeEventListener("visibilitychange", onVisible); };
   }, [userId, sso, organizationId, agencyId]);
 
   const resolved = resolveWorkContext(state.contexts, { organizationId, agencyId });

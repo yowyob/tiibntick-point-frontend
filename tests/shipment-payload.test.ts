@@ -54,4 +54,15 @@ describe("envoi au guichet", () => {
     expect(p.senderFirstName).toBe("Awa");
     expect(p.recipientPhone).toBe("+237699000000");
   });
+
+  it("toute adresse envoyée porte un pays : le Core refuse « country is required » (l'envoi ne partait pas)", () => {
+    for (const mode of ["QUOTE", "GO"] as const) {
+      const p = buildPayload(filled({ mode }), point) as Record<string, any>;
+      expect(p.deliveryAddress.address.country).toBe("Cameroun");
+      expect(p.pickupAddress.address.country).toBe("Cameroun");
+    }
+    const noCountry = buildPayload(filled(), { ...point, country: "" }) as Record<string, any>;
+    expect(noCountry.pickupAddress.address.country).toBe("Cameroun");
+    expect(noCountry.deliveryAddress.address.country).toBe("Cameroun");
+  });
 });

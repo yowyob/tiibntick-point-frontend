@@ -35,6 +35,10 @@ export async function createShipment(pointId: string, mode: ShipmentMode, payloa
   return data(await axios.post(base(pointId), { mode, ...payload }));
 }
 
+export async function withdrawShipment(pointId: string, announcementId: string): Promise<void> {
+  await axios.delete(`${base(pointId)}/${announcementId}`);
+}
+
 export async function listResponses(pointId: string, announcementId: string): Promise<ShipmentResponse[]> {
   const raw = data<Record<string, unknown>[]>(await axios.get(`${base(pointId)}/${announcementId}/responses`)) ?? [];
   return raw.map((s) => ({

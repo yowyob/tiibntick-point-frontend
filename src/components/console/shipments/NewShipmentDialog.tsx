@@ -1,5 +1,6 @@
 "use client";
 
+import { parseAddress } from "@/lib/addressParts";
 import { realEmail } from "@/lib/identity";
 import { useEffect, useMemo, useState } from "react";
 import { PackagePlus, Store } from "lucide-react";
@@ -120,7 +121,7 @@ export function NewShipmentDialog({ open, point, onClose, onDone }: { open: bool
             ) : (
               <>
                 <Field label={t("shipment.dest.search")} hint={t("shipment.dest.search_hint")}>
-                  <div><PlaceSearch near={point.latitude ? { lat: point.latitude, lon: point.longitude } : undefined} onPick={(p) => setD((x) => ({ ...x, destination: { ...x.destination, street: p.address || p.label, latitude: p.lat, longitude: p.lon } }))} /></div>
+                  <div><PlaceSearch near={point.latitude ? { lat: point.latitude, lon: point.longitude } : undefined} onPick={(p) => setD((x) => ({ ...x, destination: { ...x.destination, street: p.address || p.label, city: parseAddress(p.address).city || x.destination.city, latitude: p.lat, longitude: p.lon } }))} /></div>
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label={t("shipment.dest.street")} required error={err("destination.street")}><Input value={d.destination.street} onChange={(e) => set("destination", { ...d.destination, street: e.target.value })} /></Field>

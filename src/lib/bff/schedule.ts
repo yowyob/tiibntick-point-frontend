@@ -4,6 +4,7 @@
 // nextOpening, closedBecause }. Écran : une ligne par jour { dayOfWeek: "MONDAY"…, openTime, closeTime, isClosed }.
 // Sans aucun horaire déclaré, le relais est toujours ouvert ; dès qu'il y a des horaires, un jour absent est fermé.
 // Les anciens horaires `…/mine/opening-hours` restent descriptifs : chaque point doit les redéclarer ici.
+import { coreInstant } from "@/lib/bff/coreDates";
 import type { Closure, OpeningHour, Schedule } from "@/services/managerService";
 export type { Closure, Schedule };
 
@@ -35,7 +36,7 @@ export function toSchedule(raw: unknown): Schedule {
     hours,
     closures,
     openNow: r.openNow !== false,
-    nextOpening: typeof r.nextOpening === "string" ? r.nextOpening : null,
+    nextOpening: coreInstant(r.nextOpening) ?? null,
     closedBecause: typeof r.closedBecause === "string" ? r.closedBecause : null,
   };
 }

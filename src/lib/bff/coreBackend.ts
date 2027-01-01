@@ -5,6 +5,7 @@
 // the browser only ever talks to this app's own /api routes.
 import { NextRequest, NextResponse } from "next/server";
 import { followWindows, hasMore } from "@/lib/pagination";
+import { coreInstant, normalizeCoreDates } from "@/lib/bff/coreDates";
 
 const CORE_BACKEND_URL = process.env.CORE_BACKEND_URL ?? "http://localhost:8080";
 
@@ -25,7 +26,10 @@ function refusalExtras(body: unknown, res: Response): Record<string, unknown> | 
   const b = { ...(raw.properties && typeof raw.properties === "object" ? (raw.properties as Record<string, unknown>) : {}), ...raw };
   const out: Record<string, unknown> = {};
   for (const key of ["reason", "until", "scope", "support", "termsVersion", "nextOpening", "closedBecause", "relayId"]) {
-    if (typeof b[key] === "string" && b[key]) out[key] = b[key];
+    if (key === "until" || key === "nextOpening") {
+      const when = coreInstant(b[key]);
+      if (when) out[key] = when;
+    } else if (typeof b[key] === "string" && b[key]) out[key] = b[key];
   }
   // Relais plein (409 RELAY_FULL) : la capacité et les relais voisins à proposer (champs publics seulement).
   if (typeof b.capacity === "number") out.capacity = b.capacity;
@@ -93,6 +97,7 @@ export async function coreFetch<T>(
   }
   // Liste fenêtrée par le Core (100 lignes par défaut, X-Has-More: true s'il en reste) : on lit les fenêtres suivantes pour
   // que l'écran ne voie jamais une liste tronquée sans le savoir.
+  normalizeCoreDates(body);
   const method = (init.method ?? "GET").toUpperCase();
   if (method === "GET" && Array.isArray(body) && hasMore(res.headers) && !/[?&]offset=/.test(path)) {
     const sep = path.includes("?") ? "&" : "?";
@@ -100,7 +105,7 @@ export async function coreFetch<T>(
       const r = await fetchWithRetry(`${CORE_BACKEND_URL}${path}${sep}offset=${offset}`, {
         cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(authorization ? { Authorization: authorization } : {}), ...init.headers },
       });
-      const rows = r.ok ? await r.json().catch(() => []) : [];
+      const rows = r.ok ? normalizeCoreDates(await r.json().catch(() => [])) : [];
       return { rows: Array.isArray(rows) ? rows : [], headers: r.headers };
     })) as T;
   }

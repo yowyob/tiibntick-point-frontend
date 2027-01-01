@@ -17,4 +17,9 @@ describe("catalogues fr/en", () => {
     const diverge = Object.keys(frm).filter((k) => JSON.stringify(params(frm[k])) !== JSON.stringify(params(enm[k] ?? "")));
     expect(diverge).toEqual([]);
   });
+
+  it("aucun gabarit n'a trois accolades : « {{{nom}}} » s'affichait tel quel à l'écran", () => {
+    const bad = [...Object.entries(fr as Record<string, string>), ...Object.entries(en as Record<string, string>)].filter(([, v]) => v.includes("{{{")).map(([k]) => k);
+    expect(bad).toEqual([]);
+  });
 });

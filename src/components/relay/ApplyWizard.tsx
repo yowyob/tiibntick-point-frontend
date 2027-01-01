@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, LogIn, Pill, ShoppingBag, Store, Tent } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { EASE } from '@/components/motion/primitives'
 import { PlaceSearch } from '@/components/PlaceSearch'
@@ -22,6 +22,7 @@ import { useT } from '@/context/I18nContext'
 import axios from '@/lib/axios'
 import { errorText } from '@/lib/client/errors'
 import { reverseGeocode } from '@/services/maps'
+import { fillFrom, parseAddress } from '@/lib/addressParts'
 import { cn } from '@/lib/utils'
 import type { RelayPoint } from '@/types/relayPoint'
 
@@ -75,7 +76,7 @@ export default function ApplyWizard() {
   const missing = (s: Step): string[] => {
     if (s === 'business') return (['firstName', 'lastName', 'phone', 'email', 'businessName'] as const).filter((k) => !form[k].trim())
     if (s === 'place') return (['address', 'city', 'country'] as const).filter((k) => !form[k].trim())
-    if (s === 'storage') return Number(form.capacity) >= 1 ? [] : ['capacity']
+    if (s === 'storage') return Number.isInteger(Number(form.capacity)) && Number(form.capacity) >= 1 && Number(form.capacity) <= 10000 ? [] : ['capacity']
     return []
   }
   const go = (to: Step) => {
@@ -91,13 +92,30 @@ export default function ApplyWizard() {
   }
   const err = (k: string) => (touched && missing(step).includes(k) ? t('apply.required') : undefined)
 
+  // Ce que le lieu choisi remplit (adresse, ville, quartier ou région) n'écrase jamais ce que la personne a tapé ; un autre
+  // lieu choisi ensuite remplace ce qui avait été posé automatiquement.
+  const auto = useRef<Record<string, string>>({})
+  function fillPlace(next: { address?: string; city?: string; region?: string }) {
+    const r = fillFrom({ address: form.address, city: form.city, region: form.region }, auto.current, next)
+    auto.current = r.auto
+    if (Object.keys(r.values).length) setForm((f) => ({ ...f, ...r.values }))
+  }
   async function pickPlace(p: { label: string; address?: string; lat: number; lon: number }) {
-    setForm((f) => ({ ...f, latitude: p.lat, longitude: p.lon, address: f.address || p.address || p.label }))
+    setForm((f) => ({ ...f, latitude: p.lat, longitude: p.lon }))
+    const short = parseAddress(p.address)
+    fillPlace({ address: p.address || p.label, city: short.city, region: short.quarter ?? short.region })
+    // L'adresse complète du point (quartier, commune) complète la ville et le quartier ; l'adresse choisie reste celle du lieu.
+    const found = await reverseGeocode(p.lat, p.lon)
+    const full = parseAddress(found?.address)
+    if (full.city || full.quarter || full.region) fillPlace({ city: full.city, region: full.quarter ?? full.region })
   }
   async function dropPin(lat: number, lon: number) {
     set('latitude', lat); set('longitude', lon)
     const found = await reverseGeocode(lat, lon)
-    if (found?.address) setForm((f) => ({ ...f, address: found.address }))
+    if (found?.address) {
+      const parts = parseAddress(found.address)
+      fillPlace({ address: found.address, city: parts.city, region: parts.quarter ?? parts.region })
+    }
   }
 
   async function submit() {
