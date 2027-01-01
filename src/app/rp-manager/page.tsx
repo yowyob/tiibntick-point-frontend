@@ -36,6 +36,9 @@ import { RelayPointStatusBackend, type RelayParcelEntry, type RelayPoint } from 
 import { MANAGER_VIEWS, VIEW_EVENT, type ManagerView } from "@/lib/managerViews";
 import { can, canSee } from "@/lib/place";
 import { myPlace } from "@/services/teamService";
+import { WorkContextBadge } from "@/components/shell/WorkContextBadge";
+import { useWorkContext } from "@/lib/client/use-work-context";
+import { agencyLabel, organizationLabel } from "@/lib/workContext";
 
 const isView = (v: string): v is ManagerView => (MANAGER_VIEWS as readonly string[]).includes(v);
 function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged }: { point: RelayPoint; current: boolean; view: ManagerView; onView: (v: ManagerView) => void; onBack: () => void; epoch: number; onChanged: () => void }) {
@@ -190,6 +193,7 @@ export default function ManagerPage() {
   const { user } = useAuth();
   const [epoch, setEpoch] = useState(0);
   const me = useQuery(getMe, [epoch]);
+  const work = useWorkContext();
   const [pointId, setPointId] = useState<string | null>(null);
   const [view, setView] = useState<ManagerView>("stock");
   // Un onglet du menu a été choisi (adresse #stock…) : même sans point relais, la page de l'onglet s'affiche et dit pourquoi elle est vide.
@@ -207,6 +211,12 @@ export default function ManagerPage() {
   }, []);
 
   const points = me.data?.relayPoints ?? [];
+  // Sans point, le texte d'accueil dit dans quelle organisation et quelle agence la personne travaille et ce qu'il reste à faire.
+  const emptyText = !work.hasOrganization
+    ? t("manager.empty.text")
+    : work.hasAgency
+      ? t("manager.empty.text_context", { organization: organizationLabel(work, user?.organizationId), agency: agencyLabel(work, user?.agencyId) })
+      : t("manager.empty.text_org", { organization: organizationLabel(work, user?.organizationId) });
   const resolvedId = pointId === "auto" ? me.data?.currentRelayPointId ?? points[0]?.id ?? null : pointId;
   const selected = points.find((p) => p.id === resolvedId) ?? null;
   const pick = useCallback((id: string | null) => { setPointId(id); if (!id && window.location.hash) history.replaceState(null, "", window.location.pathname); }, []);
@@ -227,6 +237,7 @@ export default function ManagerPage() {
         ) : tabAsked && me.data !== undefined && points.length === 0 ? (
           <motion.div key="no-point" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease: EASE }}>
             <PageHeader eyebrow={t("manager.eyebrow")} title={t(`manager.nav.${view}`)} description={t("manager.noview.text")} />
+            <WorkContextBadge variant="panel" className="mb-4" />
             <div className="rounded-xl border border-dashed border-line bg-panel">
               <EmptyState icon={<Inbox size={20} aria-hidden />} title={t("manager.noview.title")}
                 action={<div className="flex flex-wrap justify-center gap-2">
@@ -252,11 +263,12 @@ export default function ManagerPage() {
               me.error ? <ErrorState error={me.error} onRetry={me.reload} retrying={me.loading} /> : <SkeletonCards count={3} />
             ) : points.length === 0 ? (
               <div className="grid gap-4">
+                <WorkContextBadge variant="panel" />
                 {!user?.agencyId && (
                   <Notice tone="info" title={t("console.need.title")} action={<ConsoleLink />}>{t("console.need.text")}</Notice>
                 )}
               <div className="rounded-xl border border-dashed border-line bg-panel">
-                <EmptyState icon={<Inbox size={20} aria-hidden />} title={t("manager.empty.title")} action={<Link href="/relay-points/postuler" className={buttonVariants()}><Plus />{t("manager.apply")}</Link>}>{t("manager.empty.text")}</EmptyState>
+                <EmptyState icon={<Inbox size={20} aria-hidden />} title={t("manager.empty.title")} action={<Link href="/relay-points/postuler" className={buttonVariants()}><Plus />{t("manager.apply")}</Link>}>{emptyText}</EmptyState>
               </div>
               </div>
             ) : (

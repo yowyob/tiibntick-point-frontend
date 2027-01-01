@@ -26,7 +26,7 @@ const PORTAL = "/api/auth/sso/start?prompt=select_account";
 
 /** Changer d'organisation ou d'agence sans se reconnecter : de nouveaux jetons, puis l'application est rechargée. */
 export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
-  const { login } = useAuth();
+  const { login, user } = useAuth();
   const t = useT();
   const [data, setData] = useState<{ contexts: Context[]; unsupported?: boolean }>();
   const [loadError, setLoadError] = useState<string>();
@@ -129,14 +129,18 @@ export function WorkspaceDialog({ onClose }: { onClose: () => void }) {
                     <div className="mt-2 flex flex-wrap gap-2">
                       {choices.map((choice) => {
                         const key = `${base}:${choice.id}`;
+                        // Le contexte actuel : l'organisation de la session et son agence (aucune agence = toute l'organisation).
+                        const here = c.current && (choice.id ?? null) === (user?.agencyId ?? null);
                         return (
                           <button
                             key={key}
                             type="button"
                             disabled={!!busy}
                             aria-busy={busy === key}
+                            aria-current={here ? "true" : undefined}
+                            title={here ? t("workspace.current_agency") : undefined}
                             onClick={() => void choose(c, choice.id, key)}
-                            className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-colors hover:bg-accent-soft disabled:opacity-50"
+                            className={cn("rounded-lg border px-3 py-1.5 text-sm text-ink transition-colors hover:bg-accent-soft disabled:opacity-50", here ? "border-accent bg-accent-soft" : "border-line")}
                           >
                             {busy === key ? t("workspace.switching") : choice.label}
                           </button>

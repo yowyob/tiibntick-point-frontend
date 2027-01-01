@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useT } from "@/context/I18nContext";
 import { AppLauncher } from "@/components/shell/AppLauncher";
+import { WorkContextBadge } from "@/components/shell/WorkContextBadge";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ProfileMenu } from "@/components/shell/ProfileMenu";
 import { AccountNotice } from "@/components/account/AccountNotice";
@@ -105,7 +106,8 @@ export default function RelayDashboardLayout({ children }: { children: React.Rea
       <div className="min-w-0 pb-20 md:pb-8">
         <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/85 px-4 backdrop-blur sm:px-8">
           <Link href="/" className="md:hidden" aria-label={t("landing.nav.home")}><Brand tag="" /></Link>
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5">
+            <WorkContextBadge />
             <AppLauncher />
             <NotificationBell />
             <ProfileMenu name={name} email={subline} space={t("account.space")} onProfile={() => router.push("/rp-manager/account")} onSettings={() => router.push("/rp-manager/account#settings")} onSwitchAccount={switchAccount} onLogout={logout} />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { WorkContextBadge } from "@/components/shell/WorkContextBadge";
 import { Brand } from "@/components/ui/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
@@ -19,7 +20,8 @@ export function PublicShell({ children, width = "max-w-[1760px]" }: { children: 
       <header className="sticky top-0 z-30 border-b border-line bg-paper/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-[1760px] items-center gap-3 px-5 sm:px-8 xl:px-14">
           <Link href="/" aria-label={t("landing.nav.home")}><Brand tag={t("brand.tag")} /></Link>
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5">
+            <WorkContextBadge />
             <LanguageSwitcher />
             <ThemeToggle />
             {user ? (

@@ -13,6 +13,9 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ConsoleLink } from '@/components/shell/ConsoleLink'
+import { WorkContextBadge } from '@/components/shell/WorkContextBadge'
+import { useWorkContext } from '@/lib/client/use-work-context'
+import { agencyLabel, organizationLabel } from '@/lib/workContext'
 import { Notice, Panel } from '@/components/ui/layout'
 import { useAuth } from '@/context/AuthContext'
 import { useT } from '@/context/I18nContext'
@@ -46,6 +49,9 @@ const YAOUNDE = { latitude: 3.8667, longitude: 11.5167 }
 export default function ApplyWizard() {
   const t = useT()
   const { user, loading: authLoading } = useAuth()
+  const work = useWorkContext()
+  // Le rattachement du point : l'organisation et l'agence du jeton, relues à chaque changement de contexte.
+  const attached = work.hasOrganization ? `${organizationLabel(work, user?.organizationId)} › ${work.hasAgency ? agencyLabel(work, user?.agencyId) : t('workspace.whole_org')}` : t('workcontext.none')
   const [step, setStep] = useState<Step>('business')
   const [dir, setDir] = useState(1)
   const [busy, setBusy] = useState(false)
@@ -130,6 +136,7 @@ export default function ApplyWizard() {
         <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.15 }} className="mx-auto grid size-14 place-items-center rounded-full bg-ok/10 text-ok"><Check size={28} aria-hidden /></motion.span>
         <h2 className="mt-5 font-serif text-[30px] leading-tight text-ink">{t('apply.done.title')}</h2>
         <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-mute">{t('apply.done.text')}</p>
+        {work.hasOrganization && <p className="mx-auto mt-3 max-w-md text-[13px] font-medium text-ink" data-testid="apply-done-context">{t('apply.done.context', { context: attached })}</p>}
         <Link href="/rp-manager" className={cn(buttonVariants(), 'mt-6')}>{t('apply.done.cta')}<ArrowRight /></Link>
       </motion.div>
     )
@@ -139,6 +146,14 @@ export default function ApplyWizard() {
     <div>
       {!user.agencyId && (
         <div className="mb-6"><Notice tone="info" title={t('console.need.title')} action={<ConsoleLink />}>{t('console.need.text')}</Notice></div>
+      )}
+      {work.sso && (
+        <section className="mb-6" aria-label={t('apply.context.title')} data-testid="apply-context">
+          <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.12em] text-faint">{t('apply.context.title')}</p>
+          <WorkContextBadge variant="panel" />
+          <p className="mt-2 text-[12.5px] leading-relaxed text-mute">{t('apply.context.text')}</p>
+          {work.hasOrganization && !work.hasAgency && <div className="mt-3"><Notice tone="warn">{t('apply.context.no_agency')}</Notice></div>}
+        </section>
       )}
       <ol className="mb-6 grid grid-cols-4 gap-2" aria-label={t('apply.steps')}>
         {STEPS.map((s, i) => (
@@ -215,6 +230,7 @@ export default function ApplyWizard() {
                   {([
                     ['apply.business_name', form.businessName], ['apply.type', t(`apply.type.${form.type}`)], ['apply.contact', `${form.firstName} ${form.lastName} · ${form.phone} · ${form.email}`],
                     ['apply.address', `${form.address}${form.lieuDit ? ` (${form.lieuDit})` : ''}, ${form.city}, ${form.country}`], ['apply.capacity', form.capacity],
+                    ...(work.sso ? [['apply.attached', attached] as const] : []),
                   ] as const).map(([k, v]) => (<div key={k} className="contents"><dt className="text-faint">{t(k)}</dt><dd className="min-w-0 break-words text-ink">{v}</dd></div>))}
                 </dl>
                 <Notice tone="info">{t('apply.review_note')}</Notice>
