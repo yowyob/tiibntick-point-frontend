@@ -98,6 +98,26 @@ describe("colis attendus : seulement pour le point courant de la session", () =>
     expect((await res.json()).code).toBe("NOT_CURRENT_POINT");
   });
 
+  it("un chauffeur d'équipe (403 sur /mine, pas de droit de lecture du point) garde sa session et son point", async () => {
+    const { GET } = await import("@/app/api/relay-auth/me/route");
+    answers["GET /api/auth/me"] = { status: 200, body: { id: "u-driver", firstName: "Paul", lastName: "Chauffeur", email: "paul@example.test" } };
+    answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
+    answers[`GET ${BASE}/mine`] = { status: 403, body: { message: "Your role does not allow this on this relay point" } };
+    const res = await GET(req("/api/relay-auth/me"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()).data;
+    expect(data.currentRelayPointId).toBe("p-1");
+    expect(data.managedRelayPointIds).toEqual(["p-1"]);
+  });
+
+  it("mais un jeton refusé par le Core (/api/auth/me en 401) reste une session invalide", async () => {
+    const { GET } = await import("@/app/api/relay-auth/me/route");
+    answers["GET /api/auth/me"] = { status: 401, body: { message: "Unauthorized" } };
+    const res = await GET(req("/api/relay-auth/me"));
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toBe("Session invalide");
+  });
+
   it("200 avec la liste du Core pour le point courant", async () => {
     const { GET } = await import("@/app/api/relay-points/[id]/expected-parcels/route");
     answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE, OTHER] };

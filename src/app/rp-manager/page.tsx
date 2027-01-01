@@ -51,16 +51,25 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
   const [toggling, setToggling] = useState(false);
   const [capacityOpen, setCapacityOpen] = useState(false);
   const [desk, setDesk] = useState<{ parcelId: string; label: string; tab: DeskTab } | null>(null);
-  const parcels = useQuery(() => getParcels(point.id), [point.id, epoch, approved], { key: `parcels:${point.id}`, staleMs: 10_000, offline: true });
+  // ce que l'appelant est sur ce point (propriétaire, gestionnaire, opérateur, chauffeur) : seul le Core décide, ceci masque
+  const place = useQuery(() => myPlace(), [point.id, epoch, current]);
+  // Un membre sans le droit de lire le point (le chauffeur) ne déclenche pas des lectures que le Core refusera.
+  const canRead = canSee(current ? place.data : null, "stock");
+  // Mettre en pause et changer la capacité sont au propriétaire ; sans réponse sur la place, tout reste visible (le Core refuse).
+  const isOwner = !current || !place.data || place.data.owner;
+  const parcels = useQuery(() => (canRead ? getParcels(point.id) : Promise.resolve([] as RelayParcelEntry[])), [point.id, epoch, approved, canRead], { key: `parcels:${point.id}`, staleMs: 10_000, offline: true });
   const storage = useQuery(() => getStorage(point.id), [point.id, epoch, approved, view === "stock"], { key: `storage:${point.id}`, staleMs: 10_000, offline: true });
   const expected = useQuery(() => getExpected(point.id), [point.id, epoch, view === "expected"], { key: `expected:${point.id}`, staleMs: 10_000, offline: true });
   const hours = useQuery(() => getSchedule(point.id), [point.id, epoch, view === "hours"], { key: `schedule:${point.id}`, staleMs: 60_000, offline: true });
   const visuals = useQuery(() => getVisuals(point.id), [point.id, epoch, view === "hours"], { key: `visuals:${point.id}`, staleMs: 60_000, offline: true });
   const pricing = useQuery(() => getPricing(point.id), [point.id, epoch, view === "pricing" || view === "unretrieved"], { key: `pricing:${point.id}`, staleMs: 60_000, offline: true });
-  // ce que l'appelant est sur ce point (propriétaire, gestionnaire, opérateur, chauffeur) : seul le Core décide, ceci masque
-  const place = useQuery(() => myPlace(), [point.id, epoch, current]);
   const copyDate = [parcels.savedAt, storage.savedAt, expected.savedAt, hours.savedAt, pricing.savedAt].filter((d): d is number => d !== null).sort((a, b) => a - b)[0] ?? null;
   const visibleViews = MANAGER_VIEWS.filter((v) => canSee(current ? place.data : null, v));
+
+  // La vue demandée (« Colis en stock » par défaut) n'est pas à la portée de ce rôle : on ouvre la première qui l'est.
+  useEffect(() => {
+    if (current && place.data && visibleViews.length > 0 && !visibleViews.includes(view)) onView(visibleViews[0]);
+  }, [current, place.data, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const atHub = (parcels.data ?? []).filter((p: RelayParcelEntry) => p.status === "AT_HUB");
   const paused = point.isActive === false;
@@ -91,10 +100,10 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
         actions={
           <>
             <RelayStatusBadge status={point.status} />
-            {approved && (
+            {approved && isOwner && (
               <Button variant="outline" onClick={toggle} loading={toggling}>{paused ? <Play /> : <Pause />}{paused ? t("manager.toggle.reopen") : t("manager.toggle.pause")}</Button>
             )}
-            {current && <Button variant="outline" onClick={() => setCapacityOpen(true)}><Warehouse />{t("manager.capacity.edit")}</Button>}
+            {current && isOwner && <Button variant="outline" onClick={() => setCapacityOpen(true)}><Warehouse />{t("manager.capacity.edit")}</Button>}
           </>
         }
       />

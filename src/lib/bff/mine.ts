@@ -28,6 +28,10 @@ export async function currentRelayPoint(authorization: string | null): Promise<G
     return (await coreFetch<GofpRelayPointDTO>(`${BASE}/mine`, { authorization })) ?? null;
   } catch (e) {
     if (isNotFound(e)) return null;
+    // `/mine` demande de pouvoir lire le point (`relay-point:read`) : un membre d'équipe qui n'a pas ce droit (le chauffeur,
+    // qui n'a que la flotte en lecture) reçoit 403 alors que sa session est valable et que le point est bien le sien. Il
+    // garde son point (le plus récent, comme le fait le Core sans agence) ; chaque lecture sera refusée par le Core selon son rôle.
+    if (e instanceof CoreBackendError && e.status === 403) return (await myRelayPoints(authorization))[0] ?? null;
     throw e;
   }
 }
