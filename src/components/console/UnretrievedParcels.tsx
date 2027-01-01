@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Notice } from "@/components/ui/layout";
 import { NoResults } from "@/components/ui/states";
 import { Status } from "@/components/ui/status";
+import { TrackLink } from "@/components/ui/track-link";
 import { useI18n, useT } from "@/context/I18nContext";
 import { cn } from "@/lib/utils";
 import { isOverdue, unretrievedRows } from "@/lib/unretrieved";
@@ -71,6 +72,7 @@ export function UnretrievedParcels({ parcels, pricing, onPickup, onDesk }: { par
                       <td className="tnum px-3 py-3 text-mute">{r.parcel.penaltyFee ? money(r.parcel.penaltyFee, r.parcel.currency) : r.parcel.storageFee ? money(r.parcel.storageFee, r.parcel.currency) : "—"}</td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex flex-wrap justify-end gap-1.5">
+                          {r.parcel.trackingCode && <TrackLink code={r.parcel.trackingCode} />}
                           {onDesk && <Button size="sm" variant="ghost" onClick={() => onDesk(r.parcel, "messages")}><MessageSquare />{t("parcel.desk.messages")}</Button>}
                           <Button size="sm" variant="outline" onClick={() => onPickup(r.parcel)}><KeyRound />{t("manager.action.pickup")}</Button>
                         </div>

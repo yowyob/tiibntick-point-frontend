@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { DeskTab } from "@/components/parcel/ParcelDeskDialog";
 import { StorageCell } from "@/components/console/StorageCell";
 import { EmptyState, Notice } from "@/components/ui/layout";
+import { TrackLink } from "@/components/ui/track-link";
 import { storageByPacket, type StorageEntry } from "@/lib/storage";
 import { errorText } from "@/lib/client/errors";
 import { useT } from "@/context/I18nContext";
@@ -70,6 +71,7 @@ export function ParcelTable({ parcels, onPickup, onDeposit, onDesk, storage }: {
                 )}
                 <td className="px-5 py-3 text-right">
                   <div className="flex flex-wrap justify-end gap-1.5">
+                    {(p.trackingCode ?? guard?.get(p.trackingNumber)?.trackingCode) && <TrackLink code={(p.trackingCode ?? guard?.get(p.trackingNumber)?.trackingCode)!} />}
                     {onDesk && p.status === "AT_HUB" && <Button size="sm" variant="outline" onClick={() => onDesk(p, "codes")}><ShieldCheck />{t("parcel.desk.codes")}</Button>}
                     {onDesk && <Button size="sm" variant="ghost" onClick={() => onDesk(p, "messages")}><MessageSquare />{t("parcel.desk.messages")}</Button>}
                     {p.status === "AT_HUB" && <Button size="sm" variant="outline" onClick={() => onPickup(p)}><KeyRound />{t("manager.action.pickup")}</Button>}

@@ -20,7 +20,13 @@ interface RelayDepositDTO {
   currency?: string | null;
 }
 
-function toParcelEntry(deposit: RelayDepositDTO): RelayParcelEntry {
+/** Un élément de `…/storage` : seul le code de suivi public nous intéresse ici. */
+interface StorageDTO {
+  deposit?: { packetId?: string };
+  trackingCode?: string | null;
+}
+
+function toParcelEntry(deposit: RelayDepositDTO, trackingCode?: string): RelayParcelEntry {
   const status: ParcelHubStatus = deposit.status === "RETRIEVED" ? "PICKED_UP_FROM_HUB" : "AT_HUB";
   return {
     trackingNumber: deposit.packetId,
@@ -30,6 +36,7 @@ function toParcelEntry(deposit: RelayDepositDTO): RelayParcelEntry {
     pickedUpAt: deposit.retrievedAt,
     maskedRecipientName: "",
     maskedRecipientPhone: "",
+    ...(trackingCode ? { trackingCode } : {}),
     ...(deposit.storageFee != null ? { storageFee: deposit.storageFee } : {}),
     ...(deposit.penaltyFee != null ? { penaltyFee: deposit.penaltyFee } : {}),
     ...(deposit.currency ? { currency: deposit.currency } : {}),
@@ -45,7 +52,19 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     const deposits = await coreFetch<RelayDepositDTO[]>(`/api/relay-deposits/relay-point/${point.id}`, {
       authorization: forwardedAuth(request),
     });
-    return NextResponse.json({ success: true, data: (deposits ?? []).map(toParcelEntry) });
+    // Le code PUBLIC de chaque colis vient de la vue de garde (le Core le lit sur la livraison) : sans lui, « Suivre sur la
+    // carte » n'aurait que l'identifiant interne, que la carte ne sait pas résoudre. Lecture facultative : une panne ici
+    // ne masque jamais le stock.
+    const codes = new Map<string, string>();
+    try {
+      const storage = await coreFetch<StorageDTO[]>(`/api/relay-deposits/relay-point/${point.id}/storage`, {
+        authorization: forwardedAuth(request),
+      });
+      for (const s of storage ?? []) if (s.deposit?.packetId && s.trackingCode) codes.set(s.deposit.packetId, s.trackingCode);
+    } catch {
+      /* le stock reste affiché sans le lien vers la carte */
+    }
+    return NextResponse.json({ success: true, data: (deposits ?? []).map((d) => toParcelEntry(d, codes.get(d.packetId))) });
   } catch (error) {
     return coreErrorResponse(error);
   }

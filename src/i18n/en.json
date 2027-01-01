@@ -706,6 +706,8 @@
   "manager.paused.text": "It is no longer offered to senders. Parcels in stock are still to be handed over. Reopen it whenever you like.",
   "manager.paused.title": "Point paused",
   "manager.point.current": "Session's active point",
+  "place.role.OWNER": "Owner",
+  "place.role.yours": "Your role: {{role}}",
   "manager.point.open": "Open dashboard",
   "manager.point.paused": "Paused",
   "manager.points": "Your relay points",
@@ -1288,5 +1290,16 @@
   "workcontext.agency": "Branch",
   "workcontext.aria": "Working context: {{context}}. Change organization.",
   "workcontext.none": "No organization",
-  "workcontext.organization": "Organization"
+  "workcontext.organization": "Organization",
+  "shipment.section.driver": "Point driver",
+  "shipment.driver.label": "Hand this shipment to",
+  "shipment.driver.hint": "Keep “couriers answer” to publish the shipment to every courier, or pick one of your point's drivers if they are available.",
+  "shipment.driver.open": "Let couriers answer (publish the shipment)",
+  "shipment.driver.unnamed": "Point driver",
+  "shipment.driver.AVAILABLE": "available",
+  "shipment.driver.BUSY": "on a delivery",
+  "shipment.driver.PAUSED": "paused",
+  "shipment.driver.immediate": "The delivery is created right away and this driver is notified. Payment is done afterwards as usual.",
+  "shipment.new.cta_dispatch": "Create and assign",
+  "shipment.new.dispatched": "Shipment created and handed to the driver"
 }

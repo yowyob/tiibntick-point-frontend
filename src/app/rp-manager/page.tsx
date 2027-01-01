@@ -17,6 +17,7 @@ import { ParcelDeskDialog, type DeskTab } from "@/components/parcel/ParcelDeskDi
 import { HoursEditor } from "@/components/console/HoursEditor";
 import { CapacityDialog } from "@/components/console/CapacityDialog";
 import { ClosureNotice } from "@/components/console/ClosureNotice";
+import { PlaceRoleTag } from "@/components/console/PlaceRoleTag";
 import { VisualsPanel } from "@/components/console/VisualsPanel";
 import { ParcelTable } from "@/components/console/ParcelTable";
 import { PointCard } from "@/components/console/PointCard";
@@ -38,16 +39,23 @@ import { RelayPointStatusBackend, type RelayParcelEntry, type RelayPoint } from 
 import { MANAGER_VIEWS, VIEW_EVENT, type ManagerView } from "@/lib/managerViews";
 import { can, canSee } from "@/lib/place";
 import { myPlace } from "@/services/teamService";
+import type { Place } from "@/types/team";
 import { WorkContextBadge } from "@/components/shell/WorkContextBadge";
 import { useWorkContext } from "@/lib/client/use-work-context";
 import { agencyLabel, organizationLabel } from "@/lib/workContext";
 
 const isView = (v: string): v is ManagerView => (MANAGER_VIEWS as readonly string[]).includes(v);
+/** Le rôle à montrer pour un point : celui que le Core donne avec chaque point, sinon (Core plus ancien) celui de la place du point courant. */
+function rolePlace(point: RelayPoint, fallback: Place | null | undefined): Place | null {
+  if (point.myRole) return { relayPointId: point.id, owner: point.myRole.owner, roles: point.myRole.roles, permissions: [] };
+  return fallback ?? null;
+}
+
 function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged }: { point: RelayPoint; current: boolean; view: ManagerView; onView: (v: ManagerView) => void; onBack: () => void; epoch: number; onChanged: () => void }) {
   const t = useT();
   const { toast } = useToast();
   const approved = point.status === RelayPointStatusBackend.APPROVED;
-  const [modal, setModal] = useState<{ mode: HandoverMode; tracking?: string } | null>(null);
+  const [modal, setModal] = useState<{ mode: HandoverMode; tracking?: string; code?: string } | null>(null);
   const [toggling, setToggling] = useState(false);
   const [capacityOpen, setCapacityOpen] = useState(false);
   const [desk, setDesk] = useState<{ parcelId: string; label: string; tab: DeskTab } | null>(null);
@@ -94,7 +102,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
         </p>
       )}
       <PageHeader
-        eyebrow={<span className="inline-flex items-center gap-2"><Tag className="normal-case tracking-normal">{t(`apply.type.${point.type}`)}</Tag>{current && <Tag tone="info" className="normal-case tracking-normal">{t("manager.point.current")}</Tag>}</span>}
+        eyebrow={<span className="inline-flex items-center gap-2"><Tag className="normal-case tracking-normal">{t(`apply.type.${point.type}`)}</Tag>{current && <Tag tone="info" className="normal-case tracking-normal">{t("manager.point.current")}</Tag>}<PlaceRoleTag place={rolePlace(point, current ? place.data : null)} /></span>}
         title={point.name}
         description={[point.address, point.city].filter(Boolean).join(", ")}
         actions={
@@ -149,7 +157,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               <Panel title={t("manager.stock.title")} description={t("manager.stock.text")} flush>
                 {!approved ? <EmptyState icon={<Store size={20} aria-hidden />} title={t("manager.stock.not_yet")}>{t("manager.stock.not_yet_text")}</EmptyState> : (
                   <AsyncBlock query={parcels} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
-                    {(list) => <ParcelTable storage={{ entries: storage.data, loading: storage.loading, error: storage.error, reload: storage.reload }} parcels={list} onDeposit={() => setModal({ mode: "deposit" })} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} onDesk={(p, tab) => setDesk({ parcelId: p.trackingNumber, label: `${t("parcel.desk.parcel")} ${p.trackingNumber.slice(0, 8)}…`, tab })} />}
+                    {(list) => <ParcelTable storage={{ entries: storage.data, loading: storage.loading, error: storage.error, reload: storage.reload }} parcels={list} onDeposit={() => setModal({ mode: "deposit" })} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber, code: p.trackingCode })} onDesk={(p, tab) => setDesk({ parcelId: p.trackingNumber, label: `${t("parcel.desk.parcel")} ${p.trackingNumber.slice(0, 8)}…`, tab })} />}
                   </AsyncBlock>
                 )}
               </Panel>
@@ -158,7 +166,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
               <Panel title={t("unretrieved.title")} description={t("unretrieved.text")} flush>
                 {!approved ? <EmptyState icon={<Store size={20} aria-hidden />} title={t("manager.stock.not_yet")}>{t("manager.stock.not_yet_text")}</EmptyState> : (
                   <AsyncBlock query={parcels} skeleton={<div className="p-5"><SkeletonLines lines={4} /></div>}>
-                    {(list) => <UnretrievedParcels parcels={list} pricing={pricing.data ?? null} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber })} onDesk={(p, tab) => setDesk({ parcelId: p.trackingNumber, label: `${t("parcel.desk.parcel")} ${p.trackingNumber.slice(0, 8)}…`, tab })} />}
+                    {(list) => <UnretrievedParcels parcels={list} pricing={pricing.data ?? null} onPickup={(p) => setModal({ mode: "pickup", tracking: p.trackingNumber, code: p.trackingCode })} onDesk={(p, tab) => setDesk({ parcelId: p.trackingNumber, label: `${t("parcel.desk.parcel")} ${p.trackingNumber.slice(0, 8)}…`, tab })} />}
                   </AsyncBlock>
                 )}
               </Panel>
@@ -197,7 +205,7 @@ function PointDashboard({ point, current, view, onView, onBack, epoch, onChanged
         </AnimatePresence>
       </div>
 
-      <HandoverDialog mode={modal?.mode ?? null} trackingNumber={modal?.tracking} relayPointId={point.id} onClose={() => setModal(null)} onDone={() => { parcels.reload(); onChanged(); }}
+      <HandoverDialog mode={modal?.mode ?? null} trackingNumber={modal?.tracking} trackingCode={modal?.code} relayPointId={point.id} onClose={() => setModal(null)} onDone={() => { parcels.reload(); onChanged(); }}
         onMessages={(tracking) => { setModal(null); setDesk({ parcelId: tracking, label: `${t("parcel.desk.parcel")} ${tracking.slice(0, 8)}…`, tab: "messages" }); }} />
       <ParcelDeskDialog target={desk} relayPointId={point.id} onClose={() => setDesk(null)} />
     </motion.div>
@@ -209,6 +217,8 @@ export default function ManagerPage() {
   const { user } = useAuth();
   const [epoch, setEpoch] = useState(0);
   const me = useQuery(getMe, [epoch]);
+  // Le rôle de la personne sur le point où sa session travaille (le Core ne le dit que pour celui-là).
+  const myRole = useQuery(() => myPlace(), [epoch, me.data?.currentRelayPointId]);
   const work = useWorkContext();
   const [pointId, setPointId] = useState<string | null>(null);
   const [view, setView] = useState<ManagerView>("stock");
@@ -298,7 +308,7 @@ export default function ManagerPage() {
                 <h2 className="mb-3 mt-8 text-[14.5px] font-semibold text-ink">{t("manager.points")}</h2>
                 <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {points.map((p) => (
-                    <StaggerItem key={p.id}><PointCard point={p} current={p.id === me.data?.currentRelayPointId} onOpen={() => pick(p.id)} /></StaggerItem>
+                    <StaggerItem key={p.id}><PointCard point={p} current={p.id === me.data?.currentRelayPointId} place={rolePlace(p, p.id === me.data?.currentRelayPointId ? myRole.data : null)} onOpen={() => pick(p.id)} /></StaggerItem>
                   ))}
                 </Stagger>
               </>

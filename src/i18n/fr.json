@@ -706,6 +706,8 @@
   "manager.paused.text": "Il n'est plus proposé aux expéditeurs. Vos colis en stock restent à remettre. Rouvrez-le quand vous voulez.",
   "manager.paused.title": "Point en pause",
   "manager.point.current": "Point actif de la session",
+  "place.role.OWNER": "Propriétaire",
+  "place.role.yours": "Votre rôle : {{role}}",
   "manager.point.open": "Ouvrir le tableau de bord",
   "manager.point.paused": "En pause",
   "manager.points": "Vos points relais",
@@ -1288,5 +1290,16 @@
   "workcontext.agency": "Agence",
   "workcontext.aria": "Contexte de travail : {{context}}. Changer d'organisation.",
   "workcontext.none": "Aucune organisation",
-  "workcontext.organization": "Organisation"
+  "workcontext.organization": "Organisation",
+  "shipment.section.driver": "Livreur du point",
+  "shipment.driver.label": "Confier cet envoi à",
+  "shipment.driver.hint": "Laissez « les livreurs répondent » pour publier l'envoi à tous les livreurs ; ou choisissez l'un des livreurs de votre point, s'il est disponible.",
+  "shipment.driver.open": "Laisser les livreurs répondre (publier l'envoi)",
+  "shipment.driver.unnamed": "Livreur du point",
+  "shipment.driver.AVAILABLE": "disponible",
+  "shipment.driver.BUSY": "en livraison",
+  "shipment.driver.PAUSED": "en pause",
+  "shipment.driver.immediate": "La livraison est créée tout de suite et ce livreur est prévenu. Le paiement se fait ensuite comme d'habitude.",
+  "shipment.new.cta_dispatch": "Créer et affecter",
+  "shipment.new.dispatched": "Envoi créé et confié au livreur"
 }

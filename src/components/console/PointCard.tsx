@@ -4,11 +4,13 @@ import { ArrowRight, MapPin } from "lucide-react";
 import { Spotlight } from "@/components/motion/primitives";
 import { Occupancy, RelayStatusBadge } from "@/components/relay/RelayStatusBadge";
 import { Tag } from "@/components/ui/status";
+import { PlaceRoleTag } from "@/components/console/PlaceRoleTag";
 import { useT } from "@/context/I18nContext";
+import type { Place } from "@/types/team";
 import type { RelayPoint } from "@/types/relayPoint";
 
 /** Un point du propriétaire : état, remplissage, adresse. Un clic ouvre son tableau de bord. */
-export function PointCard({ point, current, onOpen }: { point: RelayPoint; current: boolean; onOpen: () => void }) {
+export function PointCard({ point, current, place, onOpen }: { point: RelayPoint; current: boolean; place?: Place | null; onOpen: () => void }) {
   const t = useT();
   return (
     <Spotlight lift={3}>
@@ -19,6 +21,7 @@ export function PointCard({ point, current, onOpen }: { point: RelayPoint; curre
             <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <Tag>{t(`apply.type.${point.type}`)}</Tag>
               {current && <Tag tone="info">{t("manager.point.current")}</Tag>}
+              <PlaceRoleTag place={place} className="" />
               {point.isActive === false && <Tag tone="warn">{t("manager.point.paused")}</Tag>}
             </p>
           </div>

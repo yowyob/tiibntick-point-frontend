@@ -55,6 +55,32 @@ describe("coreFetch : jamais de réponse périmée du cache de Next", () => {
   });
 });
 
+describe("stock du point : le code de suivi public vient de la vue de garde (D-419)", () => {
+  const DEPOSIT = { id: "d1", packetId: "11111111-0000-4000-8000-000000000001", relayPointId: "r-1", status: "DELIVERED", createdAt: "2027-01-01T08:00:00Z" };
+
+  it("chaque colis porte le code public lu dans la garde ; un colis sans code n'en invente pas", async () => {
+    const { GET } = await import("@/app/api/relay-points/[id]/parcels/route");
+    answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
+    answers["GET /api/relay-deposits/relay-point/p-1"] = { status: 200, body: [DEPOSIT, { ...DEPOSIT, id: "d2", packetId: "22222222-0000-4000-8000-000000000002" }] };
+    answers["GET /api/relay-deposits/relay-point/p-1/storage"] = { status: 200, body: [{ deposit: { packetId: DEPOSIT.packetId }, trackingCode: "TNT-20270101-ABCDEFGH" }] };
+    const body = await (await GET(req("/api/relay-points/p-1/parcels"), { params: Promise.resolve({ id: "p-1" }) })).json();
+    expect(body.data[0]).toMatchObject({ trackingNumber: DEPOSIT.packetId, trackingCode: "TNT-20270101-ABCDEFGH" });
+    expect(body.data[1].trackingCode).toBeUndefined();
+  });
+
+  it("la garde en panne ne masque jamais le stock : les colis restent, sans lien vers la carte", async () => {
+    const { GET } = await import("@/app/api/relay-points/[id]/parcels/route");
+    answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
+    answers["GET /api/relay-deposits/relay-point/p-1"] = { status: 200, body: [DEPOSIT] };
+    answers["GET /api/relay-deposits/relay-point/p-1/storage"] = { status: 503, body: { message: "indisponible" } };
+    const res = await GET(req("/api/relay-points/p-1/parcels"), { params: Promise.resolve({ id: "p-1" }) });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0].trackingCode).toBeUndefined();
+  });
+});
+
 describe("mine : les points du propriétaire (D-225)", () => {
   it("myRelayPoints : 404 du Core = aucun point, une panne remonte", async () => {
     const { myRelayPoints } = await import("@/lib/bff/mine");
@@ -108,6 +134,27 @@ describe("colis attendus : seulement pour le point courant de la session", () =>
     const data = (await res.json()).data;
     expect(data.currentRelayPointId).toBe("p-1");
     expect(data.managedRelayPointIds).toEqual(["p-1"]);
+  });
+
+  it("le rôle que le Core donne avec chaque point (callerOwner, callerRoles) est transmis, point par point", async () => {
+    const { GET } = await import("@/app/api/relay-auth/me/route");
+    answers["GET /api/auth/me"] = { status: 200, body: { id: "u-1", firstName: "Awa" } };
+    answers[`GET ${BASE}/mine/all`] = { status: 200, body: [
+      { ...MINE, callerOwner: true, callerRoles: [] },
+      { ...OTHER, callerOwner: false, callerRoles: ["RELAY_OPERATOR", "RELAY_POINT_DRIVER"] },
+    ] };
+    answers[`GET ${BASE}/mine`] = { status: 200, body: MINE };
+    const data = (await (await GET(req("/api/relay-auth/me"))).json()).data;
+    expect(data.relayPoints[0].myRole).toEqual({ owner: true, roles: [] });
+    expect(data.relayPoints[1].myRole).toEqual({ owner: false, roles: ["RELAY_OPERATOR", "RELAY_POINT_DRIVER"] });
+  });
+
+  it("un Core plus ancien, sans ces champs : pas de rôle inventé", async () => {
+    const { GET } = await import("@/app/api/relay-auth/me/route");
+    answers["GET /api/auth/me"] = { status: 200, body: { id: "u-1" } };
+    answers[`GET ${BASE}/mine/all`] = { status: 200, body: [MINE] };
+    answers[`GET ${BASE}/mine`] = { status: 200, body: MINE };
+    expect((await (await GET(req("/api/relay-auth/me"))).json()).data.relayPoints[0].myRole).toBeUndefined();
   });
 
   it("mais un jeton refusé par le Core (/api/auth/me en 401) reste une session invalide", async () => {
@@ -271,6 +318,32 @@ describe("envois du guichet : routes du point, le Core décide et facture le pro
     expect(body.mode).toBeUndefined();
     answers[`POST ${SHIP}/announcements`] = { status: 403, body: { message: "Your role does not allow this" } };
     expect((await POST(req("/x", { method: "POST", body: { mode: "QUOTE", title: "x" } }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(403);
+  });
+
+  it("affectation directe (D-423) : un livreur choisi passe par /dispatch avec le besoin, jamais pour un envoi sur devis", async () => {
+    const { POST } = await import("@/app/api/relay-points/[id]/shipments/route");
+    own();
+    const spy = vi.spyOn(globalThis, "fetch");
+    answers[`POST ${SHIP}/dispatch`] = { status: 201, body: { id: "n-2", announcementId: "a-9" } };
+    const ok = await POST(req("/x", { method: "POST", body: { mode: "GO", title: "y", clientId: "autre", driverId: "d-1" } }), { params: Promise.resolve({ id: "p-1" }) });
+    expect(ok.status).toBe(201);
+    const posts = spy.mock.calls.filter((c) => (c[1] as RequestInit)?.method === "POST");
+    expect(posts.map((c) => new URL(String(c[0])).pathname)).toEqual([`${SHIP}/dispatch`]);
+    expect(JSON.parse(String((posts[0][1] as RequestInit).body))).toEqual({ need: { title: "y" }, driverId: "d-1" });
+    const quote = await POST(req("/x", { method: "POST", body: { mode: "QUOTE", title: "x", driverId: "d-1" } }), { params: Promise.resolve({ id: "p-1" }) });
+    expect(quote.status).toBe(400);
+    answers[`POST ${SHIP}/dispatch`] = { status: 409, body: { message: "This driver is on another delivery" } };
+    expect((await POST(req("/x", { method: "POST", body: { mode: "GO", title: "y", driverId: "d-1" } }), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(409);
+  });
+
+  it("livreurs à affecter : la route du point, le refus du Core (opérateur) est relayé", async () => {
+    const { GET } = await import("@/app/api/relay-points/[id]/shipments/drivers/route");
+    own();
+    answers[`GET ${SHIP}/dispatch/drivers`] = { status: 200, body: [{ id: "d-1", firstName: "Awa", availability: "AVAILABLE" }] };
+    expect((await (await GET(req("/x"), { params: Promise.resolve({ id: "p-1" }) })).json()).data).toHaveLength(1);
+    expect((await GET(req("/x"), { params: Promise.resolve({ id: "p-9" }) })).status).toBe(403);
+    answers[`GET ${SHIP}/dispatch/drivers`] = { status: 403, body: { message: "Your role does not allow this" } };
+    expect((await GET(req("/x"), { params: Promise.resolve({ id: "p-1" }) })).status).toBe(403);
   });
 
   it("candidatures : identifiant validé avant tout appel, lecture par la route du point", async () => {

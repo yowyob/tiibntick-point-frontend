@@ -21,7 +21,7 @@ afterEach(cleanup);
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
 const B = "bbbbbbbb-0000-4000-8000-000000000002";
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 + 3_600_000).toISOString();
-const running = (days: number, extra: Partial<StorageEntry> = {}): StorageEntry => ({ packetId: A, relayPointId: "rp", depositId: "d", deliveryStatus: "AT_RELAY_HUB", storageEndsAt: inDays(days), storageDays: 7, storageState: "RUNNING", reminders: [], ...extra });
+const running = (days: number, extra: Partial<StorageEntry> = {}): StorageEntry => ({ packetId: A, relayPointId: "rp", depositId: "d", deliveryStatus: "AT_RELAY_HUB", storageEndsAt: inDays(days), storageDays: 7, storageState: "RUNNING", reminders: [], trackingCode: null, ...extra });
 const parcel = (id: string, status: "AT_HUB" | "PICKED_UP_FROM_HUB" = "AT_HUB") => ({ trackingNumber: id, relayPointId: "rp", status, depositedAt: "2026-12-20T10:00:00Z", maskedRecipientName: "", maskedRecipientPhone: "" });
 const view = (over: Partial<StorageView> = {}): StorageView => ({ entries: [], loading: false, error: undefined, reload: () => {}, ...over });
 
@@ -85,6 +85,21 @@ describe("ParcelTable : colonne de fin de garde", () => {
     expect(screen.getByText("manager.storage.days_left|2")).toBeTruthy();
   });
 
+  it("« Suivre sur la carte » : présent quand le Core donne le code de suivi public, jamais construit avec l'identifiant du colis", () => {
+    render(<ParcelTable parcels={[parcel(A), parcel(B)]} onPickup={() => {}} onDeposit={() => {}} storage={view({ entries: [running(2, { trackingCode: "TNT-20270101-ABCDEFGH" }), running(2, { packetId: B, trackingCode: null })] })} />);
+    const links = screen.getAllByText("track.on_map");
+    expect(links).toHaveLength(1);
+    const href = links[0].closest("a")!.getAttribute("href")!;
+    expect(href).toContain("TNT-20270101-ABCDEFGH");
+    expect(href).not.toContain(A);
+  });
+
+  it("le code de suivi de la réponse du Core est repris par la lecture de la garde ; absent : null", () => {
+    const raw = { deposit: { packetId: A }, storageState: "NONE" };
+    expect(normalizeStorageEntry({ ...raw, trackingCode: "TNT-1" })!.trackingCode).toBe("TNT-1");
+    expect(normalizeStorageEntry(raw)!.trackingCode).toBeNull();
+  });
+
   it("sans vue de garde : pas de colonne (affichage d'avant inchangé)", () => {
     render(<ParcelTable parcels={[parcel(A)]} onPickup={() => {}} onDeposit={() => {}} />);
     expect(screen.queryByText("manager.stock.col.storage")).toBeNull();
@@ -108,6 +123,24 @@ describe("ParcelTable : colonne de fin de garde", () => {
   it("stock vide : état vide existant", () => {
     render(<ParcelTable parcels={[]} onPickup={() => {}} onDeposit={() => {}} storage={view()} />);
     expect(screen.getByText("manager.stock.empty.title")).toBeTruthy();
+  });
+});
+
+describe("UnretrievedParcels et HandoverDialog : « Suivre sur la carte »", () => {
+  it("la liste des non retirés propose le lien pour les colis dont le code public est connu, et pour eux seuls", async () => {
+    const { UnretrievedParcels } = await import("@/components/console/UnretrievedParcels");
+    render(<UnretrievedParcels parcels={[{ ...parcel(A), trackingCode: "TNT-1" }, parcel(B)]} pricing={null} onPickup={() => {}} />);
+    const links = screen.getAllByText("track.on_map");
+    expect(links).toHaveLength(1);
+    expect(links[0].closest("a")!.getAttribute("href")).toContain("TNT-1");
+  });
+
+  it("la fenêtre de remise d'un colis connu montre le lien ; sans code, rien", async () => {
+    const { HandoverDialog } = await import("@/components/console/HandoverDialog");
+    const { rerender } = render(<HandoverDialog mode="pickup" trackingNumber={A} trackingCode="TNT-2" relayPointId="rp" onClose={() => {}} onDone={() => {}} />);
+    expect(screen.getByText("track.on_map").closest("a")!.getAttribute("href")).toContain("TNT-2");
+    rerender(<HandoverDialog mode="pickup" trackingNumber={A} relayPointId="rp" onClose={() => {}} onDone={() => {}} />);
+    expect(screen.queryByText("track.on_map")).toBeNull();
   });
 });
 

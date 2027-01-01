@@ -27,10 +27,18 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
   try {
     const guard = await currentOwnedPoint(request, params.id);
     if (guard instanceof NextResponse) return guard;
-    const { mode, ...payload } = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const { mode, driverId, ...payload } = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     if (mode !== "QUOTE" && mode !== "GO") return NextResponse.json({ success: false, error: "Mode d'envoi inconnu" }, { status: 400 });
     delete payload.clientId;
     delete payload.userId;
+    if (driverId != null && driverId !== "") {
+      // D-423 : l'envoi est confié d'emblée à l'un des livreurs du point (prix fixe seulement) ; le Core vérifie le livreur.
+      if (mode !== "GO") return NextResponse.json({ success: false, error: "Un livreur ne peut être choisi que pour un envoi à prix fixe" }, { status: 400 });
+      const dispatched = await coreFetch<unknown>(`${MINE}/dispatch`, {
+        method: "POST", body: JSON.stringify({ need: payload, driverId: String(driverId) }), authorization: guard.authorization,
+      });
+      return NextResponse.json({ success: true, data: dispatched }, { status: 201 });
+    }
     const created = await coreFetch<unknown>(`${MINE}/${mode === "GO" ? "delivery-needs" : "announcements"}`, {
       method: "POST", body: JSON.stringify(payload), authorization: guard.authorization,
     });

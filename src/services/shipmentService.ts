@@ -31,8 +31,22 @@ export async function listShipments(pointId: string): Promise<Shipment[]> {
 }
 
 export type ShipmentMode = "QUOTE" | "GO";
-export async function createShipment(pointId: string, mode: ShipmentMode, payload: Record<string, unknown>): Promise<{ id?: string; announcementId?: string; trackingCode?: string }> {
-  return data(await axios.post(base(pointId), { mode, ...payload }));
+/** `driverId` (prix fixe seulement) : l'envoi est confié d'emblée à ce livreur du point, la livraison est créée (D-423). */
+export async function createShipment(pointId: string, mode: ShipmentMode, payload: Record<string, unknown>, driverId?: string): Promise<{ id?: string; announcementId?: string; trackingCode?: string }> {
+  return data(await axios.post(base(pointId), { mode, ...payload, ...(driverId ? { driverId } : {}) }));
+}
+
+export type DispatchAvailability = "AVAILABLE" | "BUSY" | "PAUSED";
+export interface DispatchDriver { id: string; firstName: string; lastName: string; rating: number | null; totalDeliveries?: number; availability: DispatchAvailability }
+
+/** Livreurs du point et leur disponibilité ; vide si le rôle de l'appelant ne permet pas d'affecter (le Core refuse). */
+export async function listDispatchDrivers(pointId: string): Promise<DispatchDriver[]> {
+  const raw = data<Record<string, unknown>[]>(await axios.get(`${base(pointId)}/drivers`)) ?? [];
+  return raw.map((d) => ({
+    id: String(d.id ?? ""), firstName: String(d.firstName ?? ""), lastName: String(d.lastName ?? ""),
+    rating: num(d.rating) ?? null, totalDeliveries: num(d.totalDeliveries),
+    availability: d.availability === "BUSY" || d.availability === "PAUSED" ? d.availability : "AVAILABLE",
+  }));
 }
 
 export async function withdrawShipment(pointId: string, announcementId: string): Promise<void> {

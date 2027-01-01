@@ -66,6 +66,8 @@ export interface RelayPoint {
   isActive?: boolean;
   /** Places libres lues sur le point du Core (absent : inconnu). */
   freePlaces?: number;
+  /** Ce que la personne connectée est sur ce point (le Core le dit pour chacun de ses points) ; absent d'un Core plus ancien. */
+  myRole?: { owner: boolean; roles: string[] };
   /** Distance à vol d'oiseau depuis la position de recherche (liste « proches » seulement). */
   distanceKm?: number;
 }
@@ -112,6 +114,8 @@ export interface RelayParcelEntry {
   pickedUpAt?: string;
   maskedRecipientName: string;
   maskedRecipientPhone: string;
+  /** Code de suivi PUBLIC du colis (celui que la carte sait résoudre) ; absent quand le Core ne le donne pas. */
+  trackingCode?: string;
   /** Frais de garde et pénalité accumulés selon le Core, quand il les donne. */
   storageFee?: number;
   penaltyFee?: number;

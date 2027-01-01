@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { blockSecondsFrom, formatCountdown, forgetBlock, handoverErrorKey, handoverProblemParams, type HandoverProblem, isSixDigits, readHandoverProblem, rememberBlock, remainingBlockSeconds } from "@/lib/parcelCodes";
 import { deposit, pickup } from "@/services/managerService";
 import { cn } from "@/lib/utils";
+import { TrackLink } from "@/components/ui/track-link";
 
 export type HandoverMode = "deposit" | "pickup";
 /** L'identifiant d'une livraison (ce que le code QR contient) : un UUID. Saisi à la main, il est vérifié avant tout envoi. */
@@ -49,7 +50,7 @@ function useBlockCountdown(key: string | null): [number, (seconds: number) => vo
  * Le code de livraison fait 6 chiffres ; après 5 essais faux le Core bloque l'étape 15 minutes : un compte à rebours
  * remplace alors le bouton, et fermer la fenêtre ne lève pas le blocage.
  */
-export function HandoverDialog({ mode, trackingNumber, relayPointId, onClose, onDone, onMessages }: { mode: HandoverMode | null; trackingNumber?: string; relayPointId: string; onClose: () => void; onDone: () => void; onMessages?: (trackingNumber: string) => void }) {
+export function HandoverDialog({ mode, trackingNumber, trackingCode, relayPointId, onClose, onDone, onMessages }: { mode: HandoverMode | null; trackingNumber?: string; trackingCode?: string; relayPointId: string; onClose: () => void; onDone: () => void; onMessages?: (trackingNumber: string) => void }) {
   const t = useT();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -119,6 +120,7 @@ export function HandoverDialog({ mode, trackingNumber, relayPointId, onClose, on
               {mode === "deposit" ? t("manager.handover.deposit_title") : t("manager.handover.pickup_title")}
             </DialogTitle>
             <DialogDescription>{mode === "deposit" ? t("manager.handover.deposit_text") : t("manager.handover.pickup_text")}</DialogDescription>
+            {trackingCode && <div><TrackLink code={trackingCode} /></div>}
           </DialogHeader>
 
           <Field label={t("manager.handover.tracking")} required hint={t("manager.handover.tracking_hint")} error={idError ? t("manager.handover.tracking_invalid") : undefined}>

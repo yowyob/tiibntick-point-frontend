@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errorText } from "@/lib/client/errors";
 import { buildPayload, emptyDraft, emptyParty, validate, VEHICLE_CHOICES, type Draft, type Party, type Payment } from "@/lib/shipments/payload";
 import { cn } from "@/lib/utils";
-import { createShipment, nearbyRelayPoints } from "@/services/shipmentService";
+import { createShipment, listDispatchDrivers, nearbyRelayPoints, type DispatchDriver } from "@/services/shipmentService";
 import type { RelayPoint } from "@/types/relayPoint";
 
 type Who = "mine" | "counter";
@@ -38,9 +38,18 @@ export function NewShipmentDialog({ open, point, onClose, onDone }: { open: bool
   const [relayMode, setRelayMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // null = pas encore chargés ; [] = aucun livreur (ou rôle sans droit d'affecter) : la section disparaît
+  const [drivers, setDrivers] = useState<DispatchDriver[] | null>(null);
+  const [driverId, setDriverId] = useState("");
 
   const mine = (): Party => ({ firstName: user?.firstName ?? "", lastName: user?.lastName ?? "", phone: user?.phone ?? "", email: realEmail(user?.email) });
-  useEffect(() => { if (open) { setD(emptyDraft()); setWho("counter"); setTouched(false); setError(null); setRelayMode(false); setRelays(null); } }, [open]);
+  useEffect(() => { if (open) { setD(emptyDraft()); setWho("counter"); setTouched(false); setError(null); setRelayMode(false); setRelays(null); setDriverId(""); setDrivers(null); } }, [open]);
+  useEffect(() => {
+    if (!open || d.mode !== "GO" || drivers) return;
+    let live = true;
+    listDispatchDrivers(point.id).then((l) => live && setDrivers(l), () => live && setDrivers([]));
+    return () => { live = false; };
+  }, [open, d.mode, drivers, point.id]);
   useEffect(() => { setD((x) => ({ ...x, shipper: who === "mine" ? mine() : emptyParty() })); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [who]);
   useEffect(() => {
     if (!open || !relayMode || relays || !point.latitude) return;
@@ -62,8 +71,9 @@ export function NewShipmentDialog({ open, point, onClose, onDone }: { open: bool
     if (invalid || busy) return;
     setBusy(true); setError(null);
     try {
-      const created = await createShipment(point.id, d.mode, buildPayload(d, point));
-      toast({ title: t("shipment.new.done"), description: created.trackingCode ?? d.parcel.designation.trim() });
+      const direct = d.mode === "GO" && driverId ? driverId : undefined;
+      const created = await createShipment(point.id, d.mode, buildPayload(d, point), direct);
+      toast({ title: t(direct ? "shipment.new.dispatched" : "shipment.new.done"), description: created.trackingCode ?? d.parcel.designation.trim() });
       onDone(); onClose();
     } catch (e2) { setError(errorText(e2, t("shipment.new.failed"))); } finally { setBusy(false); }
   }
@@ -95,6 +105,22 @@ export function NewShipmentDialog({ open, point, onClose, onDone }: { open: bool
             {mode("QUOTE", t("shipment.mode.quote"), t("shipment.mode.quote_text"))}
             {mode("GO", t("shipment.mode.go"), t("shipment.mode.go_text"))}
           </fieldset>
+
+          {d.mode === "GO" && drivers && drivers.length > 0 && (
+            <section className="grid gap-2"><h3 className="text-[13px] font-medium text-ink">{t("shipment.section.driver")}</h3>
+              <Field label={t("shipment.driver.label")} hint={t("shipment.driver.hint")}>
+                <NativeSelect value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+                  <option value="">{t("shipment.driver.open")}</option>
+                  {drivers.map((x) => (
+                    <option key={x.id} value={x.id} disabled={x.availability !== "AVAILABLE"}>
+                      {[x.firstName, x.lastName].filter(Boolean).join(" ") || t("shipment.driver.unnamed")} — {t(`shipment.driver.${x.availability}`)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              {driverId && <p className="text-[12.5px] text-mute">{t("shipment.driver.immediate")}</p>}
+            </section>
+          )}
 
           <section className="grid gap-3"><h3 className="text-[13px] font-medium text-ink">{t("shipment.section.shipper")}</h3>
             <div role="group" className="flex gap-2">
@@ -163,7 +189,7 @@ export function NewShipmentDialog({ open, point, onClose, onDone }: { open: bool
           {error && <Notice tone="bad" title={t("shipment.new.failed")}>{error}</Notice>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>{t("common.cancel")}</Button>
-            <Button type="submit" loading={busy}>{d.mode === "GO" ? t("shipment.new.cta_go") : t("shipment.new.cta_quote")}</Button>
+            <Button type="submit" loading={busy}>{d.mode === "GO" ? t(driverId ? "shipment.new.cta_dispatch" : "shipment.new.cta_go") : t("shipment.new.cta_quote")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

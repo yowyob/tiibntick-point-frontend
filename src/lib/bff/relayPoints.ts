@@ -33,6 +33,8 @@ export interface GofpRelayPointDTO {
   parcelCapacity?: number;
   parcelsHeld?: number;
   freePlaces?: number;
+  callerOwner?: boolean;
+  callerRoles?: string[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -106,6 +108,7 @@ export async function toRelayPoint(
     kernelAgencyId: dto.kernelAgencyId,
     isActive: dto.isActive,
     freePlaces: dto.freePlaces,
+    myRole: dto.callerOwner != null || dto.callerRoles ? { owner: dto.callerOwner === true, roles: dto.callerRoles ?? [] } : undefined,
     status: dto.status,
     storageLength: dto.storageLength,
     storageWidth: dto.storageWidth,

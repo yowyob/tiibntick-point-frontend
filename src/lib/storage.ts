@@ -26,6 +26,11 @@ export interface StorageEntry {
   storageDays: number | null;
   storageState: StorageState;
   reminders: StorageReminder[];
+  /**
+   * Le code de suivi public du colis (celui que la carte de Link sait résoudre), ou null quand la livraison est introuvable.
+   * Ce n'est PAS `packetId`, qui est l'identifiant interne du colis.
+   */
+  trackingCode: string | null;
 }
 
 const REMINDER_KINDS: ReminderKind[] = ["EARLY_1", "EARLY_2", "STORAGE_EXPIRING"];
@@ -63,6 +68,7 @@ export function normalizeStorageEntry(raw: unknown): StorageEntry | null {
     storageDays: state !== "NONE" && Number.isFinite(days) && d.storageDays != null ? days : null,
     storageState: state,
     reminders: Array.isArray(d.reminders) ? d.reminders.map(normalizeReminder).filter((r): r is StorageReminder => r !== null) : [],
+    trackingCode: text(d.trackingCode),
   };
 }
 
